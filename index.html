@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Inventario y Ganancias</title>
-<meta name="description" content="Control de inventario: entrada de artículos, precio de venta según el porcentaje de ganancia, registro de ventas e informe de ganancias.">
+<meta name="description" content="Control de inventario en tiempo real con cuentas de usuario: entrada de artículos, precio de venta según el porcentaje de ganancia, ventas, historial de quién hizo cada cambio e informe de ganancias.">
 <meta name="theme-color" content="#0b4f8a">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon-192.png" type="image/png">
@@ -19,14 +19,54 @@
 <link rel="stylesheet" href="styles.css">
 </head>
 <body>
+
+<!-- Cargando -->
+<div class="screen" id="scLoad"><div class="authbox"><h1>Inventario y Ganancias</h1><p class="lead" id="loadMsg">Cargando…</p></div></div>
+
+<!-- Falta configurar Firebase -->
+<div class="screen" id="scSetup" hidden><div class="authbox wide">
+ <h1>Falta conectar la base de datos</h1>
+ <p class="lead">Esta app guarda los datos en Firebase para que el teléfono y la computadora vean lo mismo al instante. Para activarla hay que pegar los datos de tu proyecto de Firebase en el archivo <code>firebase-config.js</code>. Los pasos están en el archivo README del proyecto.</p>
+</div></div>
+
+<!-- Entrar o crear cuenta -->
+<div class="screen" id="scAuth" hidden><div class="authbox">
+ <h1 id="aBiz">Inventario y Ganancias</h1>
+ <p class="lead">Entra con tu cuenta para ver y registrar el inventario.</p>
+ <div class="seg" role="tablist">
+  <button type="button" role="tab" id="tabIn" aria-selected="true">Entrar</button>
+  <button type="button" role="tab" id="tabUp" aria-selected="false">Crear cuenta</button>
+ </div>
+ <form id="fAuth" class="panel" autocomplete="on" novalidate>
+  <label id="lNombre" hidden>Tu nombre<input id="aNombre" maxlength="60" autocomplete="name" placeholder="Así aparecerás en el historial"></label>
+  <label>Correo electrónico<input id="aEmail" type="email" autocomplete="email" inputmode="email" required></label>
+  <label>Contraseña<input id="aPass" type="password" autocomplete="current-password" minlength="6" required></label>
+  <div class="warn" id="aErr" role="alert" hidden></div>
+  <div class="okmsg" id="aOk" role="status" hidden></div>
+  <div class="acts"><button type="submit" id="aBtn">Entrar</button><button type="button" class="ghost" id="aForgot">Olvidé mi contraseña</button></div>
+ </form>
+</div></div>
+
+<!-- Cuenta pendiente o bloqueada -->
+<div class="screen" id="scWait" hidden><div class="authbox">
+ <h1 id="wTitle">Tu cuenta espera aprobación</h1>
+ <p class="lead" id="wMsg">El administrador del negocio tiene que aprobar tu cuenta. Esta pantalla se abrirá sola en cuanto lo haga.</p>
+ <p id="wWho"></p>
+ <div class="acts"><button type="button" class="ghost" id="wOut">Salir</button></div>
+</div></div>
+
+<!-- App -->
+<div id="scApp" hidden>
 <header class="band">
  <div class="wrap">
   <div class="biz">
    <div><h1 id="bName">Mi negocio</h1><p class="own" id="bOwn"></p><p class="sub">Inventario y ganancias: entrada de artículos, precios de salida y el informe de lo que deja cada uno.</p></div>
    <div class="hbtns">
+    <span class="who" id="who"></span>
     <button class="sm" id="bEdit" type="button" aria-expanded="false" aria-controls="fBiz">Datos del negocio</button>
-    <button class="sm" id="bBk" type="button" aria-expanded="false" aria-controls="pBk">Copia de seguridad</button>
+    <button class="sm" id="bBk" type="button" aria-expanded="false" aria-controls="pBk">Copias e informes</button>
     <button class="sm" id="bInstall" type="button" hidden>Instalar app</button>
+    <button class="sm" id="bOut" type="button">Salir</button>
    </div>
   </div>
 
@@ -40,22 +80,27 @@
     <label>Moneda<select id="nMon"><option value="$">$ (genérico)</option><option value="RD$">RD$ peso dominicano</option><option value="US$">US$ dólar</option><option value="€">€ euro</option><option value="MX$">MX$ peso mexicano</option><option value="COP$">COP$ peso colombiano</option><option value="Q">Q quetzal</option><option value="L">L lempira</option><option value="S/">S/ sol</option></select></label>
     <label>Avisar cuando la existencia baje de<input id="nMin" type="number" min="0" step="1" inputmode="numeric"></label>
    </div>
+   <div class="warn" id="nErr" role="alert" hidden></div>
    <div class="acts"><button type="submit">Guardar datos</button><button type="button" class="ghost" id="bBizX">Cerrar</button></div>
   </form>
 
   <div class="bform bk" id="pBk" hidden>
-   <h3>Copia de seguridad</h3>
-   <p>Tus datos se guardan solo en este dispositivo. Descarga una copia con frecuencia y guárdala en otro lugar (correo, nube, memoria USB). Con ese archivo puedes restaurar los datos aquí o pasarlos a otro dispositivo.</p>
+   <h3>Copias e informes</h3>
+   <p>Los datos se guardan en la nube y se ven al instante en todos los dispositivos. Aun así, conviene descargar de vez en cuando una copia para tenerla por fuera.</p>
    <div class="acts">
     <button type="button" id="bExport">Descargar copia (.json)</button>
     <button type="button" class="ghost" id="bCsv">Descargar informe (.csv)</button>
-    <span class="file"><button type="button" class="ghost" tabindex="-1">Restaurar desde archivo</button><input type="file" id="iFile" accept=".json,application/json" aria-label="Restaurar desde archivo"></span>
    </div>
-   <details>
-    <summary>Pegar datos copiados de la versión anterior</summary>
-    <label>Texto de la copia<textarea id="tPaste" placeholder='{"items":[...],"ventas":[...]}'></textarea></label>
-    <div class="acts"><button type="button" class="ghost" id="bPaste">Restaurar desde el texto</button></div>
-   </details>
+   <div class="adminonly">
+    <h3 style="margin-top:16px">Importar datos</h3>
+    <p>Agrega al inventario los artículos y ventas de una copia (.json) o del botón «Copiar datos para la app» de la versión anterior. Se suman a lo que ya hay.</p>
+    <div class="acts"><span class="file"><button type="button" class="ghost" tabindex="-1">Importar desde archivo</button><input type="file" id="iFile" accept=".json,application/json" aria-label="Importar desde archivo"></span></div>
+    <details>
+     <summary>Pegar datos copiados</summary>
+     <label>Texto de la copia<textarea id="tPaste" placeholder='{"items":[...],"ventas":[...]}'></textarea></label>
+     <div class="acts"><button type="button" class="ghost" id="bPaste">Importar desde el texto</button></div>
+    </details>
+   </div>
    <div class="msg" id="bkMsg" role="status"></div>
    <div class="acts"><button type="button" class="ghost" id="bBkX">Cerrar</button></div>
   </div>
@@ -66,18 +111,20 @@
    <div class="kpi"><span>Ganancia esperada</span><b id="kExp">$0,00</b></div>
    <div class="kpi"><span>Ganancia ya realizada</span><b id="kReal">$0,00</b></div>
   </div>
+  <div class="sync" id="sync" role="status"><i class="dot"></i><span id="syncT">Conectando…</span></div>
   <nav aria-label="Secciones">
    <a href="#entrada" data-t="entrada">Entrada</a>
    <a href="#salida" data-t="salida">Salida</a>
    <a href="#ganancias" data-t="ganancias">Ganancias</a>
-   <span class="sync" id="sync">Guardado en este dispositivo</span>
+   <a href="#historial" data-t="historial">Historial</a>
+   <a href="#usuarios" data-t="usuarios" class="adminonly">Usuarios <span class="badge" id="pendN" hidden></span></a>
   </nav>
  </div>
 </header>
 
 <main class="band"><div class="wrap">
  <div class="note alert" id="lowNote" hidden></div>
- <div class="note" id="sampleNote" hidden><span>Estás viendo artículos de ejemplo para que veas cómo funciona.</span><button class="sm ghost" id="clearSample">Borrar ejemplos y empezar</button></div>
+ <div class="note" id="pendNote" hidden></div>
 
  <section id="entrada">
   <h2>Entrada de artículos</h2>
@@ -131,13 +178,34 @@
   </div>
   <div class="tools"><h3>Detalle por artículo</h3><div class="acts" style="margin:0"><button class="sm ghost" id="bCopy">Copiar informe</button><button class="sm ghost" id="bPrint">Imprimir o PDF</button></div></div>
   <div class="scroll"><div id="tRep"></div></div>
+  <h3 style="margin-top:32px">Ventas por persona</h3>
+  <div id="tPer"></div>
+ </section>
+
+ <section id="historial" hidden>
+  <h2>Historial de movimientos</h2>
+  <p class="lead">Cada entrada, venta, cambio de precio, borrado o anulación queda anotado con la persona que lo hizo y la hora. Nadie puede editar ni borrar este historial.</p>
+  <div class="tools" style="margin-top:0">
+   <label style="margin:0">Persona<select id="hPer"><option value="">Todas</option></select></label>
+   <label style="margin:0">Tipo<select id="hTipo"><option value="">Todos</option><option value="entrada">Entradas</option><option value="venta">Ventas</option><option value="edicion">Ediciones</option><option value="precio">Cambios de precio</option><option value="borrado">Borrados</option><option value="anulacion">Anulaciones</option><option value="negocio">Datos del negocio</option><option value="usuario">Usuarios</option><option value="importacion">Importaciones</option></select></label>
+   <label style="margin:0">Buscar<input id="hQ" type="search" placeholder="Artículo o detalle"></label>
+  </div>
+  <div id="hList"></div>
+ </section>
+
+ <section id="usuarios" hidden>
+  <h2>Usuarios</h2>
+  <p class="lead">Las personas que crean una cuenta quedan pendientes hasta que las apruebes. Solo los usuarios activos pueden ver y registrar el inventario.</p>
+  <div id="uList"></div>
  </section>
 </div></main>
 
-<footer>Inventario y Ganancias · funciona sin internet · los datos se quedan en este dispositivo</footer>
+<footer>Inventario y Ganancias · los cambios se ven al instante en todos los dispositivos · funciona sin internet y sincroniza al reconectar</footer>
+</div>
 
-<div class="toast" id="toast" hidden><span id="tMsg"></span><button class="sm" id="tUndo">Deshacer</button></div>
+<dialog id="dlg"><form method="dialog"><h3 id="dTitle"></h3><p id="dMsg"></p><div class="acts"><button value="ok" class="del" id="dOk">Confirmar</button><button value="no" class="ghost">Cancelar</button></div></form></dialog>
+<div class="toast" id="toast" hidden><span id="tMsg"></span></div>
 
-<script src="app.js"></script>
+<script type="module" src="app.js"></script>
 </body>
 </html>

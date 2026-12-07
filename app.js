@@ -1,127 +1,309 @@
 /* Inventario y Ganancias
-   Todo se guarda en localStorage de este dispositivo. Sin servidor. */
-'use strict';
-(() => {
-const KEY = 'inventario-v1';
-const BK_KEY = 'inventario-ultima-copia';
-const VERSION = 1;
+   Datos en Firebase (Firestore) en tiempo real, con cuentas de usuario e historial. */
+import { initializeApp } from './vendor/firebase-app.js';
+import {
+  getAuth, connectAuthEmulator, onAuthStateChanged, signInWithEmailAndPassword,
+  createUserWithEmailAndPassword, sendPasswordResetEmail, signOut, updateProfile
+} from './vendor/firebase-auth.js';
+import {
+  initializeFirestore, connectFirestoreEmulator, persistentLocalCache, persistentMultipleTabManager,
+  doc, collection, getDoc, onSnapshot, writeBatch, serverTimestamp, increment, query, orderBy, limit
+} from './vendor/firebase-firestore.js';
+import { firebaseConfig } from './firebase-config.js';
 
-const nf = new Intl.NumberFormat(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const $ = id => document.getElementById(id);
+const nf = new Intl.NumberFormat(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const today = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
-const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 const num = (v, min = 0) => { const n = Number(v); return Number.isFinite(n) ? Math.max(min, n) : min; };
-const clone = o => JSON.parse(JSON.stringify(o));
+const round2 = n => Math.round(n * 100) / 100;
+const SNAP = { serverTimestamps: 'estimate' };
+const fdate = ts => { const d = ts && ts.toDate ? ts.toDate() : null; return d ? d.toLocaleString('es', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : ''; };
 
-const defNeg = () => ({ nombre: '', prop: '', moneda: '$', min: 5 });
-const sample = () => ({
-  sample: true, neg: defNeg(),
-  items: [
-    { id: 's1', nom: 'Camiseta algodón (ejemplo)', cant: 40, costo: 4.5, tr: 30, margen: 60, fecha: today() },
-    { id: 's2', nom: 'Gorra bordada (ejemplo)', cant: 25, costo: 6, tr: 15, margen: 45, fecha: today() },
-    { id: 's3', nom: 'Botella térmica (ejemplo)', cant: 12, costo: 9.75, tr: 18, margen: 35, fecha: today() }
-  ],
-  ventas: [
-    { id: 'v1', item: 's1', cant: 15, precio: 8, fecha: today() },
-    { id: 'v2', item: 's2', cant: 6, precio: 9.5, fecha: today() }
-  ]
-});
+/* ---------- Pantallas ---------- */
+const screens = ['scLoad', 'scSetup', 'scAuth', 'scWait', 'scApp'];
+const show = id => screens.forEach(s => { $(s).hidden = s !== id; });
 
-/* Limpia y valida datos (de localStorage o de un archivo importado) */
-function normalize(d) {
-  if (!d || typeof d !== 'object' || !Array.isArray(d.items)) return null;
-  const items = d.items.filter(x => x && typeof x === 'object').map(x => ({
-    id: String(x.id || uid()),
-    nom: String(x.nom ?? '').slice(0, 80) || 'Sin nombre',
-    cant: Math.floor(num(x.cant)),
-    costo: num(x.costo),
-    tr: num(x.tr),
-    margen: num(x.margen),
-    fecha: /^\d{4}-\d{2}-\d{2}$/.test(x.fecha) ? x.fecha : today()
-  }));
-  const ids = new Set(items.map(i => i.id));
-  const ventas = (Array.isArray(d.ventas) ? d.ventas : []).filter(v => v && ids.has(String(v.item))).map(v => ({
-    id: String(v.id || uid()), item: String(v.item),
-    cant: Math.floor(num(v.cant, 1)), precio: num(v.precio),
-    fecha: /^\d{4}-\d{2}-\d{2}$/.test(v.fecha) ? v.fecha : today()
-  }));
-  const n = d.neg && typeof d.neg === 'object' ? d.neg : {};
-  const neg = {
-    nombre: String(n.nombre ?? '').slice(0, 80),
-    prop: String(n.prop ?? '').slice(0, 160),
-    moneda: String(n.moneda || '$').slice(0, 6),
-    min: Math.floor(num(n.min ?? 5))
-  };
-  const out = { v: VERSION, neg, items, ventas };
-  if (d.sample) out.sample = true;
-  return out;
-}
+/* ---------- Estado ---------- */
+let me = null;                  // perfil del usuario actual
+let neg = { nombre: '', prop: '', moneda: '$', min: 5 };
+let items = [];                 // artículos sin borrar
+let allItems = new Map();       // todos, incluso borrados (para el historial de ventas)
+let ventas = [];
+let hist = [];
+let users = [];
+let editId = null;
+let unsubs = [];
+let registering = null;
+const pend = { items: false, ventas: false, hist: false };
+let fromCache = true;
 
-let S = null;
-try { S = normalize(JSON.parse(localStorage.getItem(KEY))); } catch (e) { S = null; }
-const firstRun = !S;
-if (!S) S = normalize(sample());
-
-let editId = null, undo = null;
-const fresh = () => ({ v: VERSION, items: [], ventas: [], neg: S.neg });
-const cur = () => S.neg.moneda || '$';
+const cur = () => neg.moneda || '$';
 const m = v => (v < 0 ? '-' : '') + cur() + nf.format(Math.abs(v || 0));
+const by = () => ({ uid: me.uid, nombre: me.nombre });
+const firma = () => ({ modPor: by(), mod: serverTimestamp() });
 
 const calc = it => {
   const compra = it.cant * it.costo, total = compra + (+it.tr || 0), unit = it.cant ? total / it.cant : 0;
   const precio = unit * (1 + (+it.margen || 0) / 100), gu = precio - unit;
-  const vs = S.ventas.filter(v => v.item === it.id);
-  const vend = vs.reduce((a, v) => a + v.cant, 0);
+  const vs = ventas.filter(v => v.item === it.id && !v.anulada);
+  const vend = it.vendidos ?? vs.reduce((a, v) => a + v.cant, 0);
   const real = vs.reduce((a, v) => a + (v.precio - unit) * v.cant, 0);
   const ingreso = vs.reduce((a, v) => a + v.precio * v.cant, 0);
   return { compra, total, unit, precio, gu, vend, stock: it.cant - vend, esperada: gu * it.cant, real, ingreso };
 };
 
-function save() {
-  try {
-    localStorage.setItem(KEY, JSON.stringify(S));
-    syncText();
-  } catch (e) {
-    $('sync').textContent = 'No se pudo guardar: el almacenamiento está lleno o bloqueado';
-  }
-}
-function syncText() {
-  let last = null;
-  try { last = localStorage.getItem(BK_KEY); } catch (e) {}
-  if (S.sample || !S.items.length) { $('sync').textContent = 'Guardado en este dispositivo'; return; }
-  if (!last) { $('sync').textContent = 'Guardado en este dispositivo · aún no hay copia de seguridad'; return; }
-  const days = Math.floor((Date.now() - Number(last)) / 864e5);
-  $('sync').textContent = 'Guardado en este dispositivo · última copia ' + (days < 1 ? 'hoy' : days === 1 ? 'ayer' : 'hace ' + days + ' días');
-}
-function commit() { save(); render(); }
-
-function toast(msg, prev) {
-  undo = prev || null;
+/* ---------- Avisos ---------- */
+function toast(msg, bad) {
   $('tMsg').textContent = msg;
-  $('tUndo').hidden = !undo;
+  $('toast').style.background = bad ? 'var(--cr)' : '';
   $('toast').hidden = false;
   clearTimeout(toast.t);
-  toast.t = setTimeout(() => { $('toast').hidden = true; undo = null; }, 6000);
+  toast.t = setTimeout(() => { $('toast').hidden = true; }, bad ? 8000 : 4000);
 }
-$('tUndo').onclick = () => { if (undo) { S = undo; undo = null; commit(); } $('toast').hidden = true; };
+function ask(title, msg, ok = 'Confirmar') {
+  return new Promise(res => {
+    const d = $('dlg');
+    $('dTitle').textContent = title; $('dMsg').textContent = msg; $('dOk').textContent = ok;
+    d.returnValue = '';
+    d.addEventListener('close', () => res(d.returnValue === 'ok'), { once: true });
+    d.showModal();
+  });
+}
+const errText = e => {
+  const c = (e && e.code) || '';
+  if (c.includes('permission-denied')) return 'No tienes permiso para hacer eso. Si te bloquearon o cambiaron tu cuenta, vuelve a entrar.';
+  if (c.includes('unavailable')) return 'Sin conexión con el servidor. Se reintentará al reconectar.';
+  return 'No se pudo guardar: ' + ((e && e.message) || 'error desconocido');
+};
+/* Guarda un lote de cambios. Con la caché local, la pantalla se actualiza enseguida
+   y el envío al servidor ocurre en segundo plano (o al reconectar). */
+function send(batch) {
+  batch.commit().catch(e => toast(errText(e), true));
+}
+function log(batch, accion, detalle) {
+  batch.set(doc(collection(db, 'historial')), { uid: me.uid, nombre: me.nombre, accion, detalle: String(detalle).slice(0, 500), fecha: serverTimestamp() });
+}
+
+/* ---------- Firebase ---------- */
+let app, auth, db;
+const configured = firebaseConfig && firebaseConfig.apiKey && !/PEGA|TU_/i.test(firebaseConfig.apiKey) && firebaseConfig.projectId;
+if (!configured) {
+  show('scSetup');
+} else {
+  app = initializeApp(firebaseConfig);
+  auth = getAuth(app);
+  const emu = String(firebaseConfig.projectId).startsWith('demo-');
+  db = initializeFirestore(app, emu ? {} : { localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }) });
+  if (emu) {
+    connectAuthEmulator(auth, 'http://127.0.0.1:9099', { disableWarnings: true });
+    connectFirestoreEmulator(db, '127.0.0.1', 8080);
+  }
+  onAuthStateChanged(auth, onUser);
+}
+
+/* ---------- Entrar / crear cuenta ---------- */
+let mode = 'in';
+function setMode(m2) {
+  mode = m2;
+  $('tabIn').setAttribute('aria-selected', String(m2 === 'in'));
+  $('tabUp').setAttribute('aria-selected', String(m2 === 'up'));
+  $('lNombre').hidden = m2 !== 'up';
+  $('aPass').autocomplete = m2 === 'up' ? 'new-password' : 'current-password';
+  $('aBtn').textContent = m2 === 'up' ? 'Crear cuenta' : 'Entrar';
+  $('aForgot').hidden = m2 === 'up';
+  authMsg('');
+}
+function authMsg(err, ok) {
+  $('aErr').textContent = err || ''; $('aErr').hidden = !err;
+  $('aOk').textContent = ok || ''; $('aOk').hidden = !ok;
+}
+const authErr = e => {
+  const c = (e && e.code) || '';
+  return ({
+    'auth/invalid-email': 'El correo no es válido.',
+    'auth/missing-password': 'Escribe la contraseña.',
+    'auth/weak-password': 'La contraseña debe tener al menos 6 caracteres.',
+    'auth/email-already-in-use': 'Ya existe una cuenta con ese correo. Usa «Entrar».',
+    'auth/invalid-credential': 'Correo o contraseña incorrectos.',
+    'auth/wrong-password': 'Correo o contraseña incorrectos.',
+    'auth/user-not-found': 'No hay una cuenta con ese correo.',
+    'auth/too-many-requests': 'Demasiados intentos. Espera unos minutos.',
+    'auth/network-request-failed': 'Sin conexión a internet.'
+  })[c] || ('No se pudo completar: ' + ((e && e.message) || c));
+};
+$('tabIn').onclick = () => setMode('in');
+$('tabUp').onclick = () => setMode('up');
+$('fAuth').addEventListener('submit', async e => {
+  e.preventDefault();
+  const email = $('aEmail').value.trim(), pass = $('aPass').value, nombre = $('aNombre').value.trim();
+  if (mode === 'up' && !nombre) { authMsg('Escribe tu nombre: así aparecerás en el historial.'); return; }
+  if (!email) { authMsg('Escribe tu correo.'); return; }
+  if (pass.length < 6) { authMsg('La contraseña debe tener al menos 6 caracteres.'); return; }
+  $('aBtn').disabled = true; authMsg('');
+  try {
+    if (mode === 'up') {
+      registering = nombre;
+      const cred = await createUserWithEmailAndPassword(auth, email, pass);
+      await updateProfile(cred.user, { displayName: nombre }).catch(() => {});
+      await createProfile(cred.user, nombre);
+    } else {
+      await signInWithEmailAndPassword(auth, email, pass);
+    }
+  } catch (err) {
+    authMsg(authErr(err));
+  } finally {
+    registering = null; $('aBtn').disabled = false;
+  }
+});
+$('aForgot').onclick = async () => {
+  const email = $('aEmail').value.trim();
+  if (!email) { authMsg('Escribe tu correo arriba y vuelve a tocar «Olvidé mi contraseña».'); return; }
+  try { await sendPasswordResetEmail(auth, email); authMsg('', 'Te enviamos un correo para cambiar la contraseña.'); }
+  catch (err) { authMsg(authErr(err)); }
+};
+
+/* El primer usuario crea el sistema y queda como administrador; los demás quedan pendientes. */
+async function createProfile(user, nombre) {
+  const sis = await getDoc(doc(db, 'config', 'sistema'));
+  const b = writeBatch(db);
+  const base = { nombre: nombre.slice(0, 60), email: user.email, creado: serverTimestamp() };
+  if (!sis.exists()) {
+    b.set(doc(db, 'config', 'sistema'), { admin: user.uid, creado: serverTimestamp() });
+    b.set(doc(db, 'usuarios', user.uid), { ...base, rol: 'admin', estado: 'activo' });
+  } else {
+    b.set(doc(db, 'usuarios', user.uid), { ...base, rol: 'usuario', estado: 'pendiente' });
+  }
+  await b.commit();
+}
+
+function stopAll() { clearTimeout(retryT); unsubs.forEach(u => { try { u(); } catch (e) {} }); unsubs = []; }
+
+let profUnsub = null;
+let retries = 0, retryT = null;
+function onUser(user) {
+  stopAll();
+  if (profUnsub) { profUnsub(); profUnsub = null; }
+  me = null;
+  if (!user) { show('scAuth'); return; }
+  $('loadMsg').textContent = 'Abriendo tu cuenta…';
+  show('scLoad');
+  let fixing = false;
+  profUnsub = onSnapshot(doc(db, 'usuarios', user.uid), async snap => {
+    if (!snap.exists()) {
+      if (registering || fixing) return;
+      // Cuenta sin perfil (p. ej. se cortó el registro): completarlo
+      fixing = true;
+      try { await createProfile(user, user.displayName || user.email.split('@')[0]); }
+      catch (e) { $('loadMsg').textContent = 'No se pudo preparar tu cuenta. ' + errText(e); }
+      return;
+    }
+    // Esperar a que el servidor confirme el perfil antes de pedir datos
+    if (snap.metadata.hasPendingWrites) return;
+    const p = snap.data(SNAP);
+    const was = me && me.estado;
+    me = { uid: user.uid, email: user.email, ...p };
+    if (p.estado === 'activo') {
+      if (was !== 'activo') startApp(); else renderMe();
+    } else {
+      stopAll();
+      $('wTitle').textContent = p.estado === 'bloqueado' ? 'Tu cuenta está bloqueada' : 'Tu cuenta espera aprobación';
+      $('wMsg').textContent = p.estado === 'bloqueado'
+        ? 'El administrador del negocio bloqueó esta cuenta. Habla con el administrador si crees que es un error.'
+        : 'El administrador del negocio tiene que aprobar tu cuenta. Esta pantalla se abrirá sola en cuanto lo haga.';
+      $('wWho').textContent = 'Cuenta: ' + p.nombre + ' (' + user.email + ')';
+      show('scWait');
+    }
+  }, e => { $('loadMsg').textContent = errText(e); });
+}
+$('wOut').onclick = () => signOut(auth);
+$('bOut').onclick = () => signOut(auth);
+
+/* ---------- Escuchar datos en tiempo real ---------- */
+function startApp() {
+  stopAll();
+  show('scApp');
+  renderMe();
+  resetForm();
+  route();
+  const opts = { includeMetadataChanges: true };
+  const onErr = e => {
+    if (String(e.code).includes('permission-denied')) {
+      // Puede pasar justo después de aprobar la cuenta: reintentar unas veces
+      if (me && me.estado === 'activo' && retries < 5) { retries++; clearTimeout(retryT); retryT = setTimeout(startApp, 1500 * retries); }
+      return;
+    }
+    toast(errText(e), true);
+  };
+  const ok = () => { retries = 0; };
+  const meta = (k, s) => { ok(); pend[k] = s.metadata.hasPendingWrites; fromCache = s.metadata.fromCache; syncUI(); };
+
+  unsubs.push(onSnapshot(doc(db, 'config', 'negocio'), s => {
+    ok();
+    neg = { nombre: '', prop: '', moneda: '$', min: 5, ...(s.exists() ? s.data(SNAP) : {}) };
+    render();
+    if (!neg.nombre && me.rol === 'admin' && $('fBiz').hidden) openBiz(true);
+  }, onErr));
+
+  unsubs.push(onSnapshot(collection(db, 'items'), opts, s => {
+    meta('items', s);
+    allItems = new Map();
+    s.docs.forEach(d => allItems.set(d.id, { id: d.id, ...d.data(SNAP) }));
+    items = [...allItems.values()].filter(x => !x.borrado)
+      .sort((a, b) => ((b.creado && b.creado.toMillis()) || 0) - ((a.creado && a.creado.toMillis()) || 0));
+    if (editId && !allItems.get(editId)) resetForm();
+    render();
+  }, onErr));
+
+  unsubs.push(onSnapshot(collection(db, 'ventas'), opts, s => {
+    meta('ventas', s);
+    ventas = s.docs.map(d => ({ id: d.id, ...d.data(SNAP) }))
+      .sort((a, b) => ((b.creado && b.creado.toMillis()) || 0) - ((a.creado && a.creado.toMillis()) || 0));
+    render();
+  }, onErr));
+
+  unsubs.push(onSnapshot(query(collection(db, 'historial'), orderBy('fecha', 'desc'), limit(500)), opts, s => {
+    meta('hist', s);
+    hist = s.docs.map(d => ({ id: d.id, ...d.data(SNAP) }));
+    renderHist();
+  }, onErr));
+
+  unsubs.push(onSnapshot(collection(db, 'usuarios'), s => {
+    users = s.docs.map(d => ({ uid: d.id, ...d.data(SNAP) }));
+    renderUsers(); renderHistPeople();
+  }, onErr));
+}
+function syncUI() {
+  const el = $('sync'), anyPend = pend.items || pend.ventas || pend.hist;
+  const off = !navigator.onLine;
+  el.classList.toggle('off', off);
+  el.classList.toggle('pend', !off && anyPend);
+  $('syncT').textContent = off ? 'Sin conexión: los cambios se enviarán al reconectar'
+    : anyPend ? 'Enviando cambios…'
+    : fromCache ? 'Conectando…' : 'En línea · sincronizado';
+}
+addEventListener('online', syncUI);
+addEventListener('offline', syncUI);
+
+function renderMe() {
+  document.body.classList.toggle('isadmin', me.rol === 'admin');
+  $('who').textContent = me.nombre + (me.rol === 'admin' ? ' · administrador' : '');
+  if (me.rol !== 'admin' && location.hash === '#usuarios') location.hash = 'entrada';
+}
 
 /* ---------- Entrada ---------- */
 const fv = () => ({
-  nom: $('iNom').value.trim(),
+  nom: $('iNom').value.trim().slice(0, 80),
   cant: Math.floor(num($('iCant').value)),
-  costo: num($('iCosto').value),
-  tr: num($('iTr').value),
+  costo: round2(num($('iCosto').value)),
+  tr: round2(num($('iTr').value)),
   fecha: $('iFecha').value || today()
 });
 function live() {
-  const v = fv(), c = calc({ ...v, id: '_' });
+  const v = fv(), compra = v.cant * v.costo, total = compra + v.tr, unit = v.cant ? total / v.cant : 0;
   $('rCalc').textContent = v.cant + ' × ' + m(v.costo);
-  $('rCompra').textContent = m(c.compra);
-  $('rTot').textContent = m(c.compra);
-  $('rTr').textContent = m(v.tr);
-  $('rAll').textContent = m(c.total);
-  $('rUnit').textContent = m(c.unit);
+  $('rCompra').textContent = m(compra); $('rTot').textContent = m(compra);
+  $('rTr').textContent = m(v.tr); $('rAll').textContent = m(total); $('rUnit').textContent = m(unit);
 }
 ['iCant', 'iCosto', 'iTr'].forEach(i => $(i).addEventListener('input', live));
 function inErr(t) { $('inErr').textContent = t || ''; $('inErr').hidden = !t; }
@@ -140,39 +322,50 @@ $('fIn').addEventListener('submit', e => {
   if (!v.nom) { inErr('Escribe el nombre del artículo.'); $('iNom').focus(); return; }
   if (v.cant < 1) { inErr('La cantidad debe ser 1 o más.'); $('iCant').focus(); return; }
   if ($('iCosto').value === '') { inErr('Escribe el costo por unidad.'); $('iCosto').focus(); return; }
+  const b = writeBatch(db);
   if (editId) {
-    const it = S.items.find(x => x.id === editId);
-    if (it) {
-      const vend = calc(it).vend;
-      if (v.cant < vend) { inErr('Ya se vendieron ' + vend + ' unidades de este artículo; la cantidad no puede ser menor.'); return; }
-      Object.assign(it, v);
-    }
+    const it = allItems.get(editId);
+    if (!it || it.borrado) { inErr('Este artículo ya no existe: otra persona lo borró.'); return; }
+    if (v.cant < (it.vendidos || 0)) { inErr('Ya se vendieron ' + it.vendidos + ' unidades de este artículo; la cantidad no puede ser menor.'); return; }
+    const ch = [];
+    if (v.nom !== it.nom) ch.push('nombre «' + it.nom + '» → «' + v.nom + '»');
+    if (v.cant !== it.cant) ch.push('cantidad ' + it.cant + ' → ' + v.cant);
+    if (v.costo !== it.costo) ch.push('costo ' + m(it.costo) + ' → ' + m(v.costo));
+    if (v.tr !== it.tr) ch.push('transporte ' + m(it.tr) + ' → ' + m(v.tr));
+    if (v.fecha !== it.fecha) ch.push('fecha ' + it.fecha + ' → ' + v.fecha);
+    if (!ch.length) { resetForm(); return; }
+    b.update(doc(db, 'items', editId), { ...v, ...firma() });
+    log(b, 'edicion', 'Editó «' + v.nom + '»: ' + ch.join(', '));
+    toast('Cambios guardados');
   } else {
-    if (S.sample) S = fresh();
-    S.items.unshift({ id: uid(), margen: 30, ...v });
+    b.set(doc(collection(db, 'items')), { ...v, margen: 30, vendidos: 0, borrado: false, creadoPor: by(), creado: serverTimestamp(), ...firma() });
+    log(b, 'entrada', 'Agregó «' + v.nom + '»: ' + v.cant + ' × ' + m(v.costo) + ' + transporte ' + m(v.tr) + ' = ' + m(v.cant * v.costo + v.tr));
+    toast('Artículo agregado');
   }
-  resetForm(); commit();
+  send(b);
+  resetForm();
 });
 
 const match = (it, q) => !q || it.nom.toLowerCase().includes(q.toLowerCase().trim());
 
 function renderIn() {
-  if (!S.items.length) { $('tIn').innerHTML = '<div class="empty">Aún no hay artículos. Agrega el primero con el formulario.</div>'; return; }
-  const q = $('qIn').value;
-  const list = S.items.filter(it => match(it, q));
+  if (!items.length) { $('tIn').innerHTML = '<div class="empty">Aún no hay artículos. Agrega el primero con el formulario.</div>'; return; }
+  const q = $('qIn').value, list = items.filter(it => match(it, q));
   if (!list.length) { $('tIn').innerHTML = '<div class="empty">Ningún artículo coincide con la búsqueda.</div>'; return; }
   const T = { compra: 0, tr: 0, total: 0 };
   const rows = list.map(it => {
     const c = calc(it); T.compra += c.compra; T.tr += +it.tr || 0; T.total += c.total;
-    return `<tr><td>${esc(it.nom)}<br><small style="color:var(--mut)">${esc(it.fecha)}</small></td><td class="n">${it.cant}</td><td class="n">${m(it.costo)}</td><td class="n">${m(c.compra)}</td><td class="n">${m(it.tr)}</td><td class="n">${m(c.unit)}</td><td class="n">${c.stock}${stTag(c.stock)}</td><td class="n"><button class="sm ghost" data-ed="${esc(it.id)}">Editar</button> <button class="sm del" data-rm="${esc(it.id)}">Borrar</button></td></tr>`;
+    const who = it.creadoPor ? 'Registró ' + it.creadoPor.nombre : '';
+    const mod = it.modPor && it.creadoPor && it.modPor.uid !== it.creadoPor.uid ? ' · último cambio ' + it.modPor.nombre : '';
+    return `<tr><td>${esc(it.nom)}<br><span class="by">${esc(it.fecha)} · ${esc(who + mod)}</span></td><td class="n">${it.cant}</td><td class="n">${m(it.costo)}</td><td class="n">${m(c.compra)}</td><td class="n">${m(it.tr)}</td><td class="n">${m(c.unit)}</td><td class="n">${c.stock}${stTag(c.stock)}</td><td class="n"><button class="sm ghost" data-ed="${esc(it.id)}">Editar</button> <button class="sm del" data-rm="${esc(it.id)}">Borrar</button></td></tr>`;
   }).join('');
   $('tIn').innerHTML = `<div class="scroll"><table class="stack"><thead><tr><th>Artículo</th><th class="n">Cantidad</th><th class="n">Costo unidad</th><th class="n">Total gastado</th><th class="n">Transporte</th><th class="n">Costo real unidad</th><th class="n">Existencia</th><th class="n"></th></tr></thead><tbody>${rows}</tbody><tfoot><tr><td>Totales${q ? ' (filtrados)' : ''}</td><td></td><td></td><td class="n">${m(T.compra)}</td><td class="n">${m(T.tr)}</td><td class="n">${m(T.total)}</td><td></td><td></td></tr></tfoot></table></div>`;
 }
 $('qIn').addEventListener('input', renderIn);
-$('tIn').addEventListener('click', e => {
+$('tIn').addEventListener('click', async e => {
   const ed = e.target.dataset.ed, rm = e.target.dataset.rm;
   if (ed) {
-    const it = S.items.find(x => x.id === ed); if (!it) return;
+    const it = allItems.get(ed); if (!it) return;
     editId = ed; inErr('');
     $('iNom').value = it.nom; $('iCant').value = it.cant; $('iCosto').value = it.costo; $('iTr').value = it.tr; $('iFecha').value = it.fecha;
     $('fTitle').textContent = 'Editando: ' + it.nom;
@@ -182,89 +375,132 @@ $('tIn').addEventListener('click', e => {
     $('fIn').scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
   if (rm) {
-    const prev = clone(S), it = S.items.find(x => x.id === rm);
-    S.items = S.items.filter(x => x.id !== rm);
-    S.ventas = S.ventas.filter(v => v.item !== rm);
+    const it = allItems.get(rm); if (!it) return;
+    const c = calc(it);
+    const ok = await ask('¿Borrar «' + it.nom + '»?', 'Saldrá del inventario y de los informes' + (c.vend ? ', junto con sus ' + c.vend + ' unidades vendidas' : '') + '. Quedará anotado en el historial que lo borraste.', 'Borrar');
+    if (!ok) return;
+    const b = writeBatch(db);
+    b.update(doc(db, 'items', rm), { borrado: true, ...firma() });
+    log(b, 'borrado', 'Borró «' + it.nom + '» (' + it.cant + ' comprados, ' + c.vend + ' vendidos, costo total ' + m(c.total) + ')');
+    send(b);
     if (editId === rm) resetForm();
-    commit();
-    toast('Se borró «' + (it ? it.nom : '') + '» y sus ventas', prev);
+    toast('Se borró «' + it.nom + '»');
   }
 });
 
 /* ---------- Salida ---------- */
 function renderOut() {
-  const q = $('qOut').value;
-  const list = S.items.filter(it => match(it, q));
-  if (!S.items.length) $('cards').innerHTML = '<div class="empty">Agrega artículos en Entrada para ponerles precio de venta.</div>';
-  else if (!list.length) $('cards').innerHTML = '<div class="empty">Ningún artículo coincide con la búsqueda.</div>';
-  else $('cards').innerHTML = list.map(it => {
-    const c = calc(it), id = esc(it.id);
-    return `<div class="card" data-id="${id}"><h3>${esc(it.nom)}</h3><div class="meta">Costo real ${m(c.unit)} por unidad · existencia ${c.stock} de ${it.cant}${stTag(c.stock)}</div>
+  const q = $('qOut').value, list = items.filter(it => match(it, q));
+  const focusId = document.activeElement && document.activeElement.closest && document.activeElement.closest('.card') ? document.activeElement.closest('.card').dataset.id : null;
+  if (!focusId) {
+    if (!items.length) $('cards').innerHTML = '<div class="empty">Agrega artículos en Entrada para ponerles precio de venta.</div>';
+    else if (!list.length) $('cards').innerHTML = '<div class="empty">Ningún artículo coincide con la búsqueda.</div>';
+    else $('cards').innerHTML = list.map(cardHTML).join('');
+  } else {
+    outDirty = true;
+    // alguien escribe en una tarjeta: actualizar solo los textos, sin rehacer los campos
+    list.forEach(it => {
+      const card = $('cards').querySelector('.card[data-id="' + CSS.escape(it.id) + '"]');
+      if (!card) return;
+      const c = calc(it);
+      card.querySelector('.meta').innerHTML = metaHTML(it, c);
+      if (it.id !== focusId) { card.outerHTML = cardHTML(it); }
+    });
+  }
+
+  if (!ventas.length) { $('tVen').innerHTML = '<div class="empty">Todavía no hay ventas registradas.</div>'; return; }
+  const rows = ventas.slice(0, 300).map(v => {
+    const it = allItems.get(v.item);
+    const unit = it ? calc(it).unit : (v.costoUnit || 0);
+    const g = (v.precio - unit) * v.cant;
+    const nom = it ? it.nom : v.itemNom;
+    const st = v.anulada ? '<span class="by">Anulada por ' + esc(v.anuladaPor && v.anuladaPor.nombre) + '</span>'
+      : (it && !it.borrado ? `<button class="sm del" data-rv="${esc(v.id)}">Anular</button>` : '<span class="by">Artículo borrado</span>');
+    return `<tr class="${v.anulada ? 'void' : ''}"><td>${esc(v.fecha)}<br><span class="by">${esc(fdate(v.creado))}</span></td><td>${esc(nom)}</td><td>${esc(v.por && v.por.nombre)}</td><td class="n">${v.cant}</td><td class="n">${m(v.precio)}</td><td class="n">${m(v.precio * v.cant)}</td><td class="n ${g < 0 ? 'neg' : 'pos'}">${m(g)}</td><td class="n">${st}</td></tr>`;
+  }).join('');
+  $('tVen').innerHTML = `<div class="scroll"><table class="stack"><thead><tr><th>Fecha</th><th>Artículo</th><th>Vendió</th><th class="n">Cantidad</th><th class="n">Precio</th><th class="n">Ingreso</th><th class="n">Ganancia</th><th class="n"></th></tr></thead><tbody>${rows}</tbody></table></div>`;
+}
+const metaHTML = (it, c) => `Costo real ${m(c.unit)} por unidad · existencia ${c.stock} de ${it.cant}${stTag(c.stock)}`;
+function cardHTML(it) {
+  const c = calc(it), id = esc(it.id);
+  return `<div class="card" data-id="${id}"><h3>${esc(it.nom)}</h3><div class="meta">${metaHTML(it, c)}</div>
   <label for="mg-${id}">Porcentaje de ganancia</label>
   <div class="mg"><input type="range" min="0" max="200" step="1" value="${Math.min(200, +it.margen || 0)}" data-mr aria-label="Porcentaje de ganancia"><input type="number" id="mg-${id}" min="0" step="0.5" value="${+it.margen || 0}" data-mn inputmode="decimal"></div>
   <div class="price"><span>Precio de venta<br><small style="color:var(--mut)" data-gu>Ganas ${m(c.gu)} por unidad</small></span><b data-p>${m(c.precio)}</b></div>
   <div class="sale"><label>Cantidad vendida<input type="number" min="1" step="1" max="${Math.max(0, c.stock)}" value="1" data-sc inputmode="numeric"></label><label>Precio cobrado (${esc(cur())})<input type="number" min="0" step="0.01" value="${c.precio.toFixed(2)}" data-sp inputmode="decimal"></label><button class="sm" data-sell ${c.stock < 1 ? 'disabled' : ''}>Registrar venta</button></div>
   <div class="warn" data-w hidden></div></div>`;
-  }).join('');
-
-  if (!S.ventas.length) { $('tVen').innerHTML = '<div class="empty">Todavía no hay ventas registradas.</div>'; return; }
-  const rows = S.ventas.slice().reverse().map(v => {
-    const it = S.items.find(x => x.id === v.item); if (!it) return '';
-    const c = calc(it), g = (v.precio - c.unit) * v.cant;
-    return `<tr><td>${esc(v.fecha)}</td><td>${esc(it.nom)}</td><td class="n">${v.cant}</td><td class="n">${m(v.precio)}</td><td class="n">${m(v.precio * v.cant)}</td><td class="n ${g < 0 ? 'neg' : 'pos'}">${m(g)}</td><td class="n"><button class="sm del" data-rv="${esc(v.id)}">Anular</button></td></tr>`;
-  }).join('');
-  $('tVen').innerHTML = `<div class="scroll"><table class="stack"><thead><tr><th>Fecha</th><th>Artículo</th><th class="n">Cantidad</th><th class="n">Precio</th><th class="n">Ingreso</th><th class="n">Ganancia</th><th class="n"></th></tr></thead><tbody>${rows}</tbody></table></div>`;
 }
 $('qOut').addEventListener('input', renderOut);
-
-function setMargin(card, val, from) {
-  const it = S.items.find(x => x.id === card.dataset.id); if (!it) return;
-  it.margen = num(val);
-  const c = calc(it);
-  if (from !== 'r') card.querySelector('[data-mr]').value = Math.min(200, it.margen);
-  if (from !== 'n') card.querySelector('[data-mn]').value = it.margen;
+let outDirty = false;
+$('cards').addEventListener('focusout', () => setTimeout(() => { if (outDirty && !$('cards').contains(document.activeElement)) { outDirty = false; renderOut(); } }, 0));
+function cardWarn(card, t) { const w = card.querySelector('[data-w]'); w.textContent = t || ''; w.hidden = !t; }
+function previewMargin(card, val, from) {
+  const it = allItems.get(card.dataset.id); if (!it) return;
+  const c = calc({ ...it, margen: num(val) });
+  if (from !== 'r') card.querySelector('[data-mr]').value = Math.min(200, num(val));
+  if (from !== 'n') card.querySelector('[data-mn]').value = num(val);
   card.querySelector('[data-p]').textContent = m(c.precio);
   card.querySelector('[data-gu]').textContent = 'Ganas ' + m(c.gu) + ' por unidad';
   card.querySelector('[data-sp]').value = c.precio.toFixed(2);
-  card.querySelector('[data-w]').hidden = true;
-  save(); renderTop(); renderRep();
+  cardWarn(card, '');
 }
-function cardWarn(card, t) { const w = card.querySelector('[data-w]'); w.textContent = t || ''; w.hidden = !t; }
+function saveMargin(card, val) {
+  const it = allItems.get(card.dataset.id); if (!it) return;
+  const nv = round2(num(val));
+  if (nv === it.margen) return;
+  const before = calc(it), after = calc({ ...it, margen: nv });
+  const b = writeBatch(db);
+  b.update(doc(db, 'items', it.id), { margen: nv, ...firma() });
+  log(b, 'precio', 'Cambió el margen de «' + it.nom + '» de ' + nf.format(it.margen) + '% a ' + nf.format(nv) + '% (precio ' + m(before.precio) + ' → ' + m(after.precio) + ')');
+  send(b);
+}
 $('cards').addEventListener('input', e => {
   const card = e.target.closest('.card'); if (!card) return;
-  if (e.target.matches('[data-mr]')) setMargin(card, e.target.value, 'r');
-  if (e.target.matches('[data-mn]')) setMargin(card, e.target.value, 'n');
+  if (e.target.matches('[data-mr]')) previewMargin(card, e.target.value, 'r');
+  if (e.target.matches('[data-mn]')) previewMargin(card, e.target.value, 'n');
   if (e.target.matches('[data-sp]')) {
-    const it = S.items.find(x => x.id === card.dataset.id);
+    const it = allItems.get(card.dataset.id);
     if (it) cardWarn(card, +e.target.value < calc(it).unit ? 'Ese precio está por debajo del costo real: venderías con pérdida.' : '');
   }
 });
+$('cards').addEventListener('change', e => {
+  const card = e.target.closest('.card'); if (!card) return;
+  if (e.target.matches('[data-mr],[data-mn]')) saveMargin(card, e.target.value);
+});
 $('cards').addEventListener('click', e => {
   if (!e.target.matches('[data-sell]')) return;
-  const card = e.target.closest('.card'), it = S.items.find(x => x.id === card.dataset.id); if (!it) return;
+  const card = e.target.closest('.card'), it = allItems.get(card.dataset.id); if (!it) return;
   const c = calc(it);
   const q = Math.floor(num(card.querySelector('[data-sc]').value));
-  const p = num(card.querySelector('[data-sp]').value);
+  const p = round2(num(card.querySelector('[data-sp]').value));
   if (q < 1) { cardWarn(card, 'La cantidad vendida debe ser 1 o más.'); return; }
   if (q > c.stock) { cardWarn(card, 'Solo quedan ' + c.stock + ' en existencia.'); card.querySelector('[data-sc]').value = c.stock; return; }
-  const prev = clone(S);
-  if (S.sample) delete S.sample;
-  S.ventas.push({ id: uid(), item: it.id, cant: q, precio: p, fecha: today() });
-  commit();
-  toast('Venta registrada: ' + q + ' × ' + it.nom, prev);
+  const b = writeBatch(db);
+  b.set(doc(collection(db, 'ventas')), { item: it.id, itemNom: it.nom, cant: q, precio: p, costoUnit: round2(c.unit), fecha: today(), anulada: false, por: by(), creado: serverTimestamp() });
+  b.update(doc(db, 'items', it.id), { vendidos: increment(q), ...firma() });
+  log(b, 'venta', 'Vendió ' + q + ' × «' + it.nom + '» a ' + m(p) + ' = ' + m(q * p) + ' (ganancia ' + m((p - c.unit) * q) + ')');
+  send(b);
+  e.target.blur();
+  toast('Venta registrada: ' + q + ' × ' + it.nom);
 });
-$('tVen').addEventListener('click', e => {
+$('tVen').addEventListener('click', async e => {
   const rv = e.target.dataset.rv; if (!rv) return;
-  const prev = clone(S);
-  S.ventas = S.ventas.filter(v => v.id !== rv);
-  commit();
-  toast('Venta anulada', prev);
+  const v = ventas.find(x => x.id === rv); if (!v || v.anulada) return;
+  const it = allItems.get(v.item);
+  const ok = await ask('¿Anular esta venta?', v.cant + ' × «' + (it ? it.nom : v.itemNom) + '» a ' + m(v.precio) + '. Las unidades vuelven a la existencia y quedará anotado que la anulaste.', 'Anular venta');
+  if (!ok) return;
+  const b = writeBatch(db);
+  b.update(doc(db, 'ventas', rv), { anulada: true, anuladaPor: by(), anuladaEn: serverTimestamp() });
+  if (it && !it.borrado) b.update(doc(db, 'items', it.id), { vendidos: increment(-v.cant), ...firma() });
+  log(b, 'anulacion', 'Anuló la venta de ' + v.cant + ' × «' + (it ? it.nom : v.itemNom) + '» a ' + m(v.precio) + ' hecha por ' + ((v.por && v.por.nombre) || '—'));
+  send(b);
+  toast('Venta anulada');
 });
 
 /* ---------- Ganancias ---------- */
 function totals() {
   const t = { inv: 0, stock: 0, esp: 0, real: 0, ing: 0, compra: 0, tr: 0 };
-  S.items.forEach(it => {
+  items.forEach(it => {
     const c = calc(it);
     t.inv += c.total; t.compra += c.compra; t.tr += +it.tr || 0;
     t.stock += c.unit * c.stock; t.esp += c.esperada; t.real += c.real; t.ing += c.ingreso;
@@ -277,80 +513,158 @@ function renderTop() {
   $('kExp').textContent = m(t.esp); $('kReal').textContent = m(t.real);
 }
 function renderRep() {
-  const t = totals(), list = S.items.map(it => ({ it, c: calc(it) })).sort((a, b) => b.c.esperada - a.c.esperada);
-  $('pName').textContent = S.neg.nombre || 'Mi negocio';
-  $('pOwn').textContent = S.neg.prop ? 'Propietario(s): ' + S.neg.prop : '';
-  $('pDate').textContent = 'Fecha: ' + today();
+  const t = totals(), list = items.map(it => ({ it, c: calc(it) })).sort((a, b) => b.c.esperada - a.c.esperada);
+  $('pName').textContent = neg.nombre || 'Mi negocio';
+  $('pOwn').textContent = neg.prop ? 'Propietario(s): ' + neg.prop : '';
+  $('pDate').textContent = 'Fecha: ' + today() + ' · preparado por ' + (me ? me.nombre : '');
   if (!list.length) {
     $('gTitle').textContent = 'Informe de ganancias';
-    $('gLead').textContent = 'Cuando agregues artículos verás aquí cuánto le ganas a cada uno.';
+    $('gLead').textContent = 'Cuando agreguen artículos verás aquí cuánto le ganas a cada uno.';
     $('bars').innerHTML = '<div class="empty">Sin datos todavía.</div>';
-    $('tRep').innerHTML = '';
+    $('tRep').innerHTML = ''; $('tPer').innerHTML = '';
     return;
   }
   const top = list[0];
   $('gTitle').textContent = 'Ganancia esperada: ' + m(t.esp) + (t.inv ? ' (' + nf.format(t.esp / t.inv * 100) + '% sobre lo invertido)' : '');
-  $('gLead').textContent = '«' + top.it.nom + '» es el que más deja (' + m(top.c.esperada) + ' si vendes todo el lote). De lo vendido hasta hoy ya ganaste ' + m(t.real) + ' sobre ' + m(t.ing) + ' de ingresos.';
+  $('gLead').textContent = '«' + top.it.nom + '» es el que más deja (' + m(top.c.esperada) + ' si se vende todo el lote). De lo vendido hasta hoy ya se ganaron ' + m(t.real) + ' sobre ' + m(t.ing) + ' de ingresos.';
   const max = Math.max(...list.map(x => Math.max(x.c.esperada, x.c.real, 0)), 1);
   $('bars').innerHTML = list.map(({ it, c }) => `<div class="bar"><span>${esc(it.nom)}</span><div class="tr"><i style="width:${Math.max(0, c.esperada) / max * 100}%"></i><i class="r" style="width:${Math.max(0, c.real) / max * 100}%"></i></div><span class="v">${m(c.esperada)}</span></div>`).join('');
   const rows = list.map(({ it, c }) => `<tr><td>${esc(it.nom)}</td><td class="n">${it.cant}</td><td class="n">${m(c.compra)}</td><td class="n">${m(it.tr)}</td><td class="n">${m(c.unit)}</td><td class="n">${nf.format(+it.margen || 0)}%</td><td class="n">${m(c.precio)}</td><td class="n">${m(c.gu)}</td><td class="n pos">${m(c.esperada)}</td><td class="n">${c.vend}</td><td class="n ${c.real < 0 ? 'neg' : 'pos'}">${m(c.real)}</td></tr>`).join('');
   $('tRep').innerHTML = `<table class="stack"><thead><tr><th>Artículo</th><th class="n">Cant.</th><th class="n">Compra</th><th class="n">Transporte</th><th class="n">Costo unidad</th><th class="n">Margen</th><th class="n">Precio venta</th><th class="n">Ganancia unidad</th><th class="n">Ganancia esperada</th><th class="n">Vendidos</th><th class="n">Ganancia realizada</th></tr></thead><tbody>${rows}</tbody><tfoot><tr><td>Total</td><td></td><td class="n">${m(t.compra)}</td><td class="n">${m(t.tr)}</td><td></td><td></td><td></td><td></td><td class="n">${m(t.esp)}</td><td></td><td class="n">${m(t.real)}</td></tr></tfoot></table>`;
+
+  const per = new Map();
+  ventas.filter(v => !v.anulada && allItems.get(v.item) && !allItems.get(v.item).borrado).forEach(v => {
+    const k = (v.por && v.por.uid) || '?', unit = calc(allItems.get(v.item)).unit;
+    const r = per.get(k) || { nombre: (v.por && v.por.nombre) || '—', n: 0, u: 0, ing: 0, g: 0 };
+    r.n++; r.u += v.cant; r.ing += v.precio * v.cant; r.g += (v.precio - unit) * v.cant;
+    per.set(k, r);
+  });
+  $('tPer').innerHTML = per.size ? `<div class="scroll"><table class="stack"><thead><tr><th>Persona</th><th class="n">Ventas</th><th class="n">Unidades</th><th class="n">Ingresos</th><th class="n">Ganancia</th></tr></thead><tbody>${[...per.values()].sort((a, b) => b.g - a.g).map(r => `<tr><td>${esc(r.nombre)}</td><td class="n">${r.n}</td><td class="n">${r.u}</td><td class="n">${m(r.ing)}</td><td class="n ${r.g < 0 ? 'neg' : 'pos'}">${m(r.g)}</td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">Todavía no hay ventas.</div>';
 }
 
 const repHead = ['Artículo', 'Cantidad', 'Compra', 'Transporte', 'Costo unidad', 'Margen %', 'Precio venta', 'Ganancia unidad', 'Ganancia esperada', 'Vendidos', 'Ganancia realizada'];
 function repRows() {
   const t = totals(), f = n => (+n).toFixed(2);
   return [
-    ...S.items.map(it => { const c = calc(it); return [it.nom, it.cant, f(c.compra), f(it.tr), f(c.unit), it.margen, f(c.precio), f(c.gu), f(c.esperada), c.vend, f(c.real)]; }),
+    ...items.map(it => { const c = calc(it); return [it.nom, it.cant, f(c.compra), f(it.tr), f(c.unit), it.margen, f(c.precio), f(c.gu), f(c.esperada), c.vend, f(c.real)]; }),
     ['TOTAL', '', f(t.compra), f(t.tr), '', '', '', '', f(t.esp), '', f(t.real)]
   ];
 }
 $('bCopy').onclick = async () => {
-  const n = S.neg;
-  const lines = [(n.nombre || 'Mi negocio') + ' — Informe de ganancias', ...(n.prop ? ['Propietario(s): ' + n.prop] : []), 'Fecha: ' + today() + '   Moneda: ' + cur(), '', repHead.join('\t'), ...repRows().map(r => r.join('\t'))];
+  const lines = [(neg.nombre || 'Mi negocio') + ' — Informe de ganancias', ...(neg.prop ? ['Propietario(s): ' + neg.prop] : []), 'Fecha: ' + today() + '   Moneda: ' + cur() + '   Preparado por: ' + me.nombre, '', repHead.join('\t'), ...repRows().map(r => r.join('\t'))];
   try { await navigator.clipboard.writeText(lines.join('\n')); $('bCopy').textContent = 'Copiado ✓'; }
   catch (e) { $('bCopy').textContent = 'No se pudo copiar'; }
   setTimeout(() => { $('bCopy').textContent = 'Copiar informe'; }, 2000);
 };
 $('bPrint').onclick = () => window.print();
 
+/* ---------- Historial ---------- */
+const kinds = { entrada: 'Entrada', venta: 'Venta', edicion: 'Edición', precio: 'Precio', borrado: 'Borrado', anulacion: 'Anulación', negocio: 'Negocio', usuario: 'Usuario', importacion: 'Importación', cuenta: 'Cuenta' };
+function renderHistPeople() {
+  const sel = $('hPer'), v = sel.value;
+  const people = new Map(users.map(u => [u.uid, u.nombre]));
+  hist.forEach(h => { if (!people.has(h.uid)) people.set(h.uid, h.nombre); });
+  sel.innerHTML = '<option value="">Todas</option>' + [...people].sort((a, b) => String(a[1]).localeCompare(String(b[1]))).map(([id, n]) => `<option value="${esc(id)}">${esc(n)}</option>`).join('');
+  sel.value = v;
+}
+function renderHist() {
+  renderHistPeople();
+  const p = $('hPer').value, t = $('hTipo').value, q = $('hQ').value.toLowerCase().trim();
+  const list = hist.filter(h => (!p || h.uid === p) && (!t || h.accion === t) && (!q || String(h.detalle).toLowerCase().includes(q)));
+  $('hList').innerHTML = list.length
+    ? '<ul class="hl">' + list.map(h => `<li><time>${esc(fdate(h.fecha))}</time><div><span class="k ${esc(h.accion)}">${esc(kinds[h.accion] || h.accion)}</span><b>${esc(h.nombre)}</b> · ${esc(h.detalle)}</div></li>`).join('') + '</ul>'
+      + (hist.length >= 500 ? '<p class="by">Se muestran los últimos 500 movimientos.</p>' : '')
+    : '<div class="empty">' + (hist.length ? 'Ningún movimiento coincide con el filtro.' : 'Todavía no hay movimientos.') + '</div>';
+}
+['hPer', 'hTipo', 'hQ'].forEach(i => $(i).addEventListener('input', renderHist));
+
+/* ---------- Usuarios (administrador) ---------- */
+const estados = { activo: 'Activo', pendiente: 'Pendiente', bloqueado: 'Bloqueado' };
+function renderUsers() {
+  const pendN = users.filter(u => u.estado === 'pendiente').length;
+  $('pendN').textContent = pendN; $('pendN').hidden = !pendN;
+  $('pendNote').hidden = !(me && me.rol === 'admin' && pendN);
+  $('pendNote').innerHTML = '<span><b>' + pendN + (pendN === 1 ? ' persona espera' : ' personas esperan') + ' aprobación</b> para usar el sistema.</span><a href="#usuarios" style="color:var(--pr);font-weight:600">Ver usuarios</a>';
+  if (!me || me.rol !== 'admin') { $('uList').innerHTML = ''; return; }
+  const order = { pendiente: 0, activo: 1, bloqueado: 2 };
+  const rows = users.slice().sort((a, b) => order[a.estado] - order[b.estado] || String(a.nombre).localeCompare(String(b.nombre))).map(u => {
+    const self = u.uid === me.uid, id = esc(u.uid);
+    const acts = self ? '<span class="by">Tú</span>' : [
+      u.estado !== 'activo' ? `<button class="sm" data-u="${id}" data-a="aprobar">${u.estado === 'pendiente' ? 'Aprobar' : 'Desbloquear'}</button>` : '',
+      u.estado !== 'bloqueado' ? `<button class="sm del" data-u="${id}" data-a="bloquear">Bloquear</button>` : '',
+      u.estado === 'activo' ? (u.rol === 'admin' ? `<button class="sm ghost" data-u="${id}" data-a="noadmin">Quitar administrador</button>` : `<button class="sm ghost" data-u="${id}" data-a="admin">Hacer administrador</button>`) : ''
+    ].join(' ');
+    return `<tr><td>${esc(u.nombre)}<br><span class="by">${esc(u.email)}</span></td><td>${u.rol === 'admin' ? 'Administrador' : 'Usuario'}</td><td>${esc(estados[u.estado] || u.estado)}</td><td>${esc(fdate(u.creado))}</td><td class="n">${acts}</td></tr>`;
+  }).join('');
+  $('uList').innerHTML = `<div class="scroll"><table class="stack"><thead><tr><th>Persona</th><th>Rol</th><th>Estado</th><th>Cuenta creada</th><th class="n"></th></tr></thead><tbody>${rows}</tbody></table></div>`;
+}
+$('uList').addEventListener('click', async e => {
+  const uid = e.target.dataset.u, a = e.target.dataset.a; if (!uid || !a) return;
+  const u = users.find(x => x.uid === uid); if (!u) return;
+  const plan = {
+    aprobar: [{ estado: 'activo' }, (u.estado === 'pendiente' ? 'Aprobó la cuenta de ' : 'Desbloqueó la cuenta de ') + u.nombre],
+    bloquear: [{ estado: 'bloqueado' }, 'Bloqueó la cuenta de ' + u.nombre],
+    admin: [{ rol: 'admin' }, 'Hizo administrador a ' + u.nombre],
+    noadmin: [{ rol: 'usuario' }, 'Quitó el rol de administrador a ' + u.nombre]
+  }[a];
+  if (a === 'bloquear' && !(await ask('¿Bloquear a ' + u.nombre + '?', 'No podrá ver ni registrar nada hasta que lo desbloquees. Su historial se conserva.', 'Bloquear'))) return;
+  if (a === 'admin' && !(await ask('¿Hacer administrador a ' + u.nombre + '?', 'Podrá aprobar y bloquear cuentas, cambiar los datos del negocio e importar datos.', 'Hacer administrador'))) return;
+  const b = writeBatch(db);
+  b.update(doc(db, 'usuarios', uid), plan[0]);
+  log(b, 'usuario', plan[1] + ' (' + u.email + ')');
+  send(b);
+  toast(plan[1]);
+});
+
 /* ---------- Datos del negocio y avisos ---------- */
-function stTag(st) { const mn = +S.neg.min || 0; return st <= 0 ? ' <span class="tag">Agotado</span>' : st <= mn ? ' <span class="tag">Poca existencia</span>' : ''; }
+function stTag(st) { const mn = +neg.min || 0; return st <= 0 ? ' <span class="tag">Agotado</span>' : st <= mn ? ' <span class="tag">Poca existencia</span>' : ''; }
 function renderBiz() {
-  const n = S.neg;
-  $('bName').textContent = n.nombre || 'Mi negocio';
-  $('bOwn').textContent = n.prop ? 'Propietario(s): ' + n.prop : '';
+  $('bName').textContent = neg.nombre || 'Mi negocio';
+  $('bOwn').textContent = neg.prop ? 'Propietario(s): ' + neg.prop : '';
   document.querySelectorAll('.cur').forEach(e => { e.textContent = cur(); });
-  document.title = (n.nombre ? n.nombre + ' · ' : '') + 'Inventario y Ganancias';
+  document.title = (neg.nombre ? neg.nombre + ' · ' : '') + 'Inventario y Ganancias';
+  try { localStorage.setItem('inventario-negocio', neg.nombre || ''); } catch (e) {}
 }
 function renderLow() {
-  const mn = +S.neg.min || 0, low = S.items.map(it => ({ it, st: calc(it).stock })).filter(x => x.st <= mn);
+  const mn = +neg.min || 0, low = items.map(it => ({ it, st: calc(it).stock })).filter(x => x.st <= mn);
   if (!low.length) { $('lowNote').hidden = true; return; }
   $('lowNote').hidden = false;
   $('lowNote').innerHTML = '<span><b>' + low.length + (low.length === 1 ? ' artículo necesita' : ' artículos necesitan') + ' reponerse:</b> ' + low.map(x => esc(x.it.nom) + ' (' + x.st + ')').join(', ') + '</span><a href="#entrada" style="color:var(--cr);font-weight:600">Ir a Entrada</a>';
 }
-function panel(id, btn, open) {
-  $(id).hidden = !open; $(btn).setAttribute('aria-expanded', String(open));
-}
+function panel(id, btn, open) { $(id).hidden = !open; $(btn).setAttribute('aria-expanded', String(open)); }
 function openBiz(o) {
   panel('fBiz', 'bEdit', o);
   if (!o) return;
   panel('pBk', 'bBk', false);
-  const n = S.neg;
-  $('nNom').value = n.nombre; $('nProp').value = n.prop; $('nMin').value = n.min;
-  if (![...$('nMon').options].some(op => op.value === n.moneda)) $('nMon').add(new Option(n.moneda, n.moneda));
-  $('nMon').value = n.moneda;
-  $('nNom').focus();
+  $('nNom').value = neg.nombre; $('nProp').value = neg.prop; $('nMin').value = neg.min;
+  if (![...$('nMon').options].some(op => op.value === neg.moneda)) $('nMon').add(new Option(neg.moneda, neg.moneda));
+  $('nMon').value = neg.moneda;
+  const admin = me && me.rol === 'admin';
+  ['nNom', 'nProp', 'nMon', 'nMin'].forEach(i => { $(i).disabled = !admin; });
+  $('fBiz').querySelector('button[type=submit]').hidden = !admin;
+  $('nErr').textContent = admin ? '' : 'Solo un administrador puede cambiar estos datos.';
+  $('nErr').hidden = admin;
 }
 $('bEdit').onclick = () => openBiz($('fBiz').hidden);
 $('bBizX').onclick = () => openBiz(false);
 $('fBiz').addEventListener('submit', e => {
   e.preventDefault();
-  S.neg = { nombre: $('nNom').value.trim(), prop: $('nProp').value.trim(), moneda: $('nMon').value || '$', min: Math.floor(num($('nMin').value)) };
-  openBiz(false); commit(); live();
+  if (me.rol !== 'admin') return;
+  const nv = { nombre: $('nNom').value.trim().slice(0, 80), prop: $('nProp').value.trim().slice(0, 160), moneda: ($('nMon').value || '$').slice(0, 6), min: Math.floor(num($('nMin').value)) };
+  const ch = [];
+  if (nv.nombre !== neg.nombre) ch.push('nombre «' + nv.nombre + '»');
+  if (nv.prop !== neg.prop) ch.push('propietarios «' + nv.prop + '»');
+  if (nv.moneda !== neg.moneda) ch.push('moneda ' + nv.moneda);
+  if (nv.min !== neg.min) ch.push('aviso de existencia en ' + nv.min);
+  openBiz(false);
+  if (!ch.length) return;
+  const b = writeBatch(db);
+  b.set(doc(db, 'config', 'negocio'), { ...nv, ...firma() });
+  log(b, 'negocio', 'Cambió los datos del negocio: ' + ch.join(', '));
+  send(b);
 });
 
-/* ---------- Copia de seguridad ---------- */
+/* ---------- Copias, informes e importación ---------- */
 function download(name, text, type) {
   const url = URL.createObjectURL(new Blob([text], { type }));
   const a = document.createElement('a');
@@ -358,76 +672,106 @@ function download(name, text, type) {
   document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
-const slug = () => (S.neg.nombre || 'inventario').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'inventario';
+const fileSlug = () => (neg.nombre || 'inventario').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'inventario';
 const bkMsg = (t, bad) => { $('bkMsg').textContent = t; $('bkMsg').style.color = bad ? 'var(--cr)' : 'var(--pr)'; };
 $('bBk').onclick = () => { const o = $('pBk').hidden; panel('pBk', 'bBk', o); if (o) { panel('fBiz', 'bEdit', false); bkMsg(''); } };
 $('bBkX').onclick = () => panel('pBk', 'bBk', false);
+const plain = o => JSON.parse(JSON.stringify(o, (k, v) => (v && typeof v.toDate === 'function') ? v.toDate().toISOString() : v));
 $('bExport').onclick = () => {
-  download(slug() + '-copia-' + today() + '.json', JSON.stringify({ ...S, exportado: new Date().toISOString() }, null, 2), 'application/json');
-  try { localStorage.setItem(BK_KEY, String(Date.now())); } catch (e) {}
-  syncText();
+  const data = { app: 'inventario-ganancias', version: 2, exportado: new Date().toISOString(), exportadoPor: me.nombre,
+    neg: { nombre: neg.nombre, prop: neg.prop, moneda: neg.moneda, min: neg.min },
+    items: plain(items), ventas: plain(ventas.filter(v => !v.anulada && allItems.get(v.item) && !allItems.get(v.item).borrado)) };
+  download(fileSlug() + '-copia-' + today() + '.json', JSON.stringify(data, null, 2), 'application/json');
   bkMsg('Copia descargada. Guárdala en un lugar seguro.');
 };
 $('bCsv').onclick = () => {
   const q = v => { const s = String(v); return /[",\n;]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
-  const csv = [repHead, ...repRows()].map(r => r.map(q).join(',')).join('\r\n');
-  download(slug() + '-informe-' + today() + '.csv', '﻿' + csv, 'text/csv;charset=utf-8');
+  download(fileSlug() + '-informe-' + today() + '.csv', '﻿' + [repHead, ...repRows()].map(r => r.map(q).join(',')).join('\r\n'), 'text/csv;charset=utf-8');
   bkMsg('Informe descargado. Se abre con Excel, Google Sheets o Numbers.');
 };
-function restore(text) {
+async function importData(text) {
+  if (me.rol !== 'admin') { bkMsg('Solo un administrador puede importar datos.', true); return; }
   let d;
-  try { d = normalize(JSON.parse(text)); } catch (e) { d = null; }
-  if (!d) { bkMsg('Ese archivo no es una copia válida del inventario.', true); return; }
-  const prev = clone(S);
-  delete d.sample;
-  S = d; commit(); live();
-  const pl = (n, w) => n + ' ' + w + (n === 1 ? '' : 's');
-  bkMsg('Datos restaurados: ' + pl(d.items.length, 'artículo') + ' y ' + pl(d.ventas.length, 'venta') + '.');
-  toast('Datos restaurados', prev);
+  try { d = JSON.parse(text); } catch (e) { d = null; }
+  if (!d || !Array.isArray(d.items)) { bkMsg('Ese texto o archivo no es una copia válida del inventario.', true); return; }
+  const src = d.items.filter(x => x && typeof x === 'object' && !x.borrado);
+  if (!src.length) { bkMsg('La copia no tiene artículos.', true); return; }
+  const srcV = (Array.isArray(d.ventas) ? d.ventas : []).filter(v => v && !v.anulada);
+  if (!(await ask('¿Importar ' + src.length + ' artículos y ' + srcV.length + ' ventas?', 'Se agregarán a lo que ya hay en el inventario. Quedará anotado en el historial.', 'Importar'))) return;
+  const ops = [];
+  const idMap = new Map();
+  const sold = new Map();
+  srcV.forEach(v => sold.set(String(v.item), (sold.get(String(v.item)) || 0) + Math.floor(num(v.cant, 1))));
+  src.forEach(x => {
+    const ref = doc(collection(db, 'items'));
+    idMap.set(String(x.id), ref.id);
+    const cant = Math.max(1, Math.floor(num(x.cant)));
+    ops.push(b => b.set(ref, {
+      nom: String(x.nom || 'Sin nombre').slice(0, 80), cant, costo: round2(num(x.costo)), tr: round2(num(x.tr)), margen: round2(num(x.margen)),
+      fecha: /^\d{4}-\d{2}-\d{2}$/.test(x.fecha) ? x.fecha : today(),
+      vendidos: Math.min(cant, sold.get(String(x.id)) || 0), borrado: false,
+      creadoPor: by(), creado: serverTimestamp(), ...firma()
+    }));
+  });
+  srcV.forEach(v => {
+    const nid = idMap.get(String(v.item)); if (!nid) return;
+    const it = src.find(x => String(x.id) === String(v.item));
+    ops.push(b => b.set(doc(collection(db, 'ventas')), {
+      item: nid, itemNom: String(it.nom || '').slice(0, 80), cant: Math.max(1, Math.floor(num(v.cant, 1))), precio: round2(num(v.precio)),
+      costoUnit: round2(((Math.max(1, Math.floor(num(it.cant))) * num(it.costo)) + num(it.tr)) / Math.max(1, Math.floor(num(it.cant)))), fecha: /^\d{4}-\d{2}-\d{2}$/.test(v.fecha) ? v.fecha : today(), anulada: false, por: by(), creado: serverTimestamp()
+    }));
+  });
+  if (d.neg && d.neg.nombre && !neg.nombre) {
+    ops.push(b => b.set(doc(db, 'config', 'negocio'), {
+      nombre: String(d.neg.nombre).slice(0, 80), prop: String(d.neg.prop || '').slice(0, 160),
+      moneda: String(d.neg.moneda || '$').slice(0, 6), min: Math.floor(num(d.neg.min ?? 5)), ...firma()
+    }));
+  }
+  bkMsg('Importando…');
+  try {
+    for (let i = 0; i < ops.length; i += 400) {
+      const b = writeBatch(db);
+      ops.slice(i, i + 400).forEach(f => f(b));
+      if (i + 400 >= ops.length) log(b, 'importacion', 'Importó ' + src.length + ' artículos y ' + srcV.length + ' ventas desde una copia');
+      await b.commit();
+    }
+    bkMsg('Listo: se importaron ' + src.length + ' artículos y ' + srcV.length + ' ventas.');
+  } catch (e) { bkMsg(errText(e), true); }
 }
 $('iFile').addEventListener('change', e => {
   const f = e.target.files[0]; if (!f) return;
-  f.text().then(restore).catch(() => bkMsg('No se pudo leer el archivo.', true));
+  f.text().then(importData).catch(() => bkMsg('No se pudo leer el archivo.', true));
   e.target.value = '';
 });
-$('bPaste').onclick = () => restore($('tPaste').value.trim());
-
-$('clearSample').onclick = () => { const prev = clone(S); S = fresh(); commit(); toast('Ejemplos borrados', prev); };
+$('bPaste').onclick = () => importData($('tPaste').value.trim());
 
 function render() {
-  $('sampleNote').hidden = !S.sample;
-  renderBiz(); renderLow(); renderTop(); renderIn(); renderOut(); renderRep();
+  if (!me) return;
+  renderBiz(); renderLow(); renderTop(); renderIn(); renderOut(); renderRep(); renderUsers();
 }
 
 /* ---------- Pestañas ---------- */
-const tabs = ['entrada', 'salida', 'ganancias'];
+const tabs = ['entrada', 'salida', 'ganancias', 'historial', 'usuarios'];
 function route() {
-  const h = location.hash.slice(1), t = tabs.includes(h) ? h : 'entrada';
+  let h = location.hash.slice(1);
+  if (!tabs.includes(h) || (h === 'usuarios' && (!me || me.rol !== 'admin'))) h = 'entrada';
   tabs.forEach(x => {
-    $(x).hidden = x !== t;
+    $(x).hidden = x !== h;
     const a = document.querySelector('nav a[data-t="' + x + '"]');
-    if (x === t) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
+    if (x === h) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
   });
 }
 addEventListener('hashchange', route);
 addEventListener('beforeprint', () => { if (location.hash !== '#ganancias') { location.hash = 'ganancias'; route(); } });
 
-/* Otra pestaña abierta cambió los datos: recargar */
-addEventListener('storage', e => {
-  if (e.key !== KEY) return;
-  try { const d = normalize(JSON.parse(e.newValue)); if (d) { S = d; render(); live(); } } catch (err) {}
-});
-
-resetForm(); route(); render(); syncText();
-if (firstRun) { save(); openBiz(true); }
+/* Nombre del negocio en la pantalla de entrada (guardado de la última visita) */
+try { const n = localStorage.getItem('inventario-negocio'); if (n) $('aBiz').textContent = n; } catch (e) {}
 
 /* ---------- Instalación y modo sin internet ---------- */
 let installEvt = null;
 addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; $('bInstall').hidden = false; });
 $('bInstall').onclick = async () => { if (!installEvt) return; installEvt.prompt(); await installEvt.userChoice.catch(() => {}); installEvt = null; $('bInstall').hidden = true; };
 addEventListener('appinstalled', () => { $('bInstall').hidden = true; });
-if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+if ('serviceWorker' in navigator && location.protocol !== 'file:' && !location.search.includes('nosw')) {
   addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
 }
-if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
-})();

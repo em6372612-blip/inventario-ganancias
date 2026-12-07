@@ -1,0 +1,120 @@
+rules_version = '2';
+
+// Reglas de seguridad de Inventario y Ganancias.
+// - Nadie sin cuenta puede leer ni escribir.
+// - Una cuenta nueva queda "pendiente" hasta que el administrador la aprueba.
+// - El primer usuario que se registra queda como administrador.
+// - Cada cambio debe llevar el usuario que lo hizo; el historial no se puede editar ni borrar.
+// - Artículos y ventas no se borran: se marcan como borrados o anulados, con quién lo hizo.
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signed() { return request.auth != null; }
+    function mePath() { return /databases/$(database)/documents/usuarios/$(request.auth.uid); }
+    function sistemaPath() { return /databases/$(database)/documents/config/sistema; }
+    function activo() { return signed() && exists(mePath()) && get(mePath()).data.estado == 'activo'; }
+    function admin() { return activo() && get(mePath()).data.rol == 'admin'; }
+    function firma(d) { return d.modPor.uid == request.auth.uid && d.modPor.nombre is string && d.mod == request.time; }
+    function onlyChanged(keys) { return request.resource.data.diff(resource.data).affectedKeys().hasOnly(keys); }
+
+    match /config/sistema {
+      allow read: if signed();
+      allow create: if signed()
+        && !exists(sistemaPath())
+        && request.resource.data.admin == request.auth.uid
+        && getAfter(mePath()).data.rol == 'admin';
+      allow update, delete: if false;
+    }
+
+    match /config/negocio {
+      allow read: if activo();
+      allow write: if admin()
+        && request.resource.data.nombre is string && request.resource.data.nombre.size() <= 80
+        && request.resource.data.prop is string && request.resource.data.prop.size() <= 160
+        && request.resource.data.moneda is string && request.resource.data.moneda.size() <= 6
+        && request.resource.data.min is int && request.resource.data.min >= 0
+        && firma(request.resource.data);
+    }
+
+    match /usuarios/{uid} {
+      allow read: if signed() && (request.auth.uid == uid || activo());
+      allow create: if signed() && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['nombre', 'email', 'rol', 'estado', 'creado'])
+        && request.resource.data.nombre is string
+        && request.resource.data.nombre.size() > 0 && request.resource.data.nombre.size() <= 60
+        && request.resource.data.email == request.auth.token.email
+        && request.resource.data.creado == request.time
+        && (
+          (request.resource.data.rol == 'usuario' && request.resource.data.estado == 'pendiente')
+          || (request.resource.data.rol == 'admin' && request.resource.data.estado == 'activo'
+              && !exists(sistemaPath())
+              && getAfter(sistemaPath()).data.admin == request.auth.uid)
+        );
+      allow update: if
+        // el administrador aprueba, bloquea o cambia el rol de otros
+        (admin() && uid != request.auth.uid && onlyChanged(['rol', 'estado'])
+          && request.resource.data.rol in ['admin', 'usuario']
+          && request.resource.data.estado in ['activo', 'pendiente', 'bloqueado'])
+        // cada quien puede corregir su nombre
+        || (signed() && uid == request.auth.uid && onlyChanged(['nombre'])
+          && request.resource.data.nombre is string
+          && request.resource.data.nombre.size() > 0 && request.resource.data.nombre.size() <= 60);
+      allow delete: if admin() && uid != request.auth.uid;
+    }
+
+    function itemOk(d) {
+      return d.nom is string && d.nom.size() > 0 && d.nom.size() <= 80
+        && d.cant is int && d.cant >= 1
+        && d.costo is number && d.costo >= 0
+        && d.tr is number && d.tr >= 0
+        && d.margen is number && d.margen >= 0
+        && d.vendidos is int && d.vendidos >= 0 && d.vendidos <= d.cant
+        && d.fecha is string
+        && d.borrado is bool
+        && firma(d);
+    }
+
+    match /items/{id} {
+      allow read: if activo();
+      allow create: if activo() && itemOk(request.resource.data)
+        && request.resource.data.borrado == false
+        && request.resource.data.creadoPor.uid == request.auth.uid
+        && request.resource.data.creado == request.time;
+      allow update: if activo() && itemOk(request.resource.data)
+        && request.resource.data.creadoPor == resource.data.creadoPor
+        && request.resource.data.creado == resource.data.creado
+        && resource.data.borrado == false;
+      allow delete: if false;
+    }
+
+    match /ventas/{id} {
+      allow read: if activo();
+      allow create: if activo()
+        && request.resource.data.cant is int && request.resource.data.cant >= 1
+        && request.resource.data.precio is number && request.resource.data.precio >= 0
+        && request.resource.data.item is string
+        && request.resource.data.anulada == false
+        && request.resource.data.por.uid == request.auth.uid
+        && request.resource.data.creado == request.time;
+      // anular una venta: solo se marca, con quién y cuándo
+      allow update: if activo() && resource.data.anulada == false
+        && onlyChanged(['anulada', 'anuladaPor', 'anuladaEn'])
+        && request.resource.data.anulada == true
+        && request.resource.data.anuladaPor.uid == request.auth.uid
+        && request.resource.data.anuladaEn == request.time;
+      allow delete: if false;
+    }
+
+    match /historial/{id} {
+      allow read: if activo();
+      allow create: if activo()
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.nombre == get(mePath()).data.nombre
+        && request.resource.data.fecha == request.time
+        && request.resource.data.accion is string
+        && request.resource.data.detalle is string && request.resource.data.detalle.size() <= 500;
+      allow update, delete: if false;
+    }
+  }
+}
