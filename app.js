@@ -32,6 +32,7 @@ let allItems = new Map();       // todos, incluso borrados (para el historial de
 let ventas = [];
 let hist = [];
 let users = [];
+let cierres = [];
 let editId = null;
 let unsubs = [];
 let registering = null;
@@ -225,6 +226,7 @@ function startApp() {
   show('scApp');
   renderMe();
   resetForm();
+  $('cFecha').value = today();
   route();
   const opts = { includeMetadataChanges: true };
   const onErr = e => {
@@ -266,6 +268,12 @@ function startApp() {
     meta('hist', s);
     hist = s.docs.map(d => ({ id: d.id, ...d.data(SNAP) }));
     renderHist();
+  }, onErr));
+
+  unsubs.push(onSnapshot(query(collection(db, 'cierres'), orderBy('creado', 'desc'), limit(200)), s => {
+    ok();
+    cierres = s.docs.map(d => ({ id: d.id, ...d.data(SNAP) }));
+    renderCierre();
   }, onErr));
 
   unsubs.push(onSnapshot(collection(db, 'usuarios'), s => {
@@ -352,14 +360,14 @@ function renderIn() {
   if (!items.length) { $('tIn').innerHTML = '<div class="empty">Aún no hay artículos. Agrega el primero con el formulario.</div>'; return; }
   const q = $('qIn').value, list = items.filter(it => match(it, q));
   if (!list.length) { $('tIn').innerHTML = '<div class="empty">Ningún artículo coincide con la búsqueda.</div>'; return; }
-  const T = { compra: 0, tr: 0, total: 0 };
+  const T = { compra: 0, tr: 0, total: 0, cant: 0, vend: 0 };
   const rows = list.map(it => {
-    const c = calc(it); T.compra += c.compra; T.tr += +it.tr || 0; T.total += c.total;
+    const c = calc(it); T.compra += c.compra; T.tr += +it.tr || 0; T.total += c.total; T.cant += it.cant; T.vend += c.vend;
     const who = it.creadoPor ? 'Registró ' + it.creadoPor.nombre : '';
     const mod = it.modPor && it.creadoPor && it.modPor.uid !== it.creadoPor.uid ? ' · último cambio ' + it.modPor.nombre : '';
-    return `<tr><td>${esc(it.nom)}<br><span class="by">${esc(it.fecha)} · ${esc(who + mod)}</span></td><td class="n">${it.cant}</td><td class="n">${m(it.costo)}</td><td class="n">${m(c.compra)}</td><td class="n">${m(it.tr)}</td><td class="n">${m(c.unit)}</td><td class="n">${c.stock}${stTag(c.stock)}</td><td class="n"><button class="sm ghost" data-ed="${esc(it.id)}">Editar</button> <button class="sm del" data-rm="${esc(it.id)}">Borrar</button></td></tr>`;
+    return `<tr><td>${esc(it.nom)}<br><span class="by">${esc(it.fecha)} · ${esc(who + mod)}</span></td><td class="n">${it.cant}</td><td class="n">${c.vend}</td><td class="n"><span class="stk${c.stock <= (+neg.min || 0) ? ' low' : ''}">${c.stock}</span>${stTag(c.stock)}</td><td class="n">${m(it.costo)}</td><td class="n">${m(c.compra)}</td><td class="n">${m(it.tr)}</td><td class="n">${m(c.unit)}</td><td class="n"><button class="sm ghost" data-ed="${esc(it.id)}">Editar</button> <button class="sm del" data-rm="${esc(it.id)}">Borrar</button></td></tr>`;
   }).join('');
-  $('tIn').innerHTML = `<div class="scroll"><table class="stack"><thead><tr><th>Artículo</th><th class="n">Cantidad</th><th class="n">Costo unidad</th><th class="n">Total gastado</th><th class="n">Transporte</th><th class="n">Costo real unidad</th><th class="n">Existencia</th><th class="n"></th></tr></thead><tbody>${rows}</tbody><tfoot><tr><td>Totales${q ? ' (filtrados)' : ''}</td><td></td><td></td><td class="n">${m(T.compra)}</td><td class="n">${m(T.tr)}</td><td class="n">${m(T.total)}</td><td></td><td></td></tr></tfoot></table></div>`;
+  $('tIn').innerHTML = `<div class="scroll"><table class="stack"><thead><tr><th>Artículo</th><th class="n">Comprados</th><th class="n">Vendidos</th><th class="n">Existencia</th><th class="n">Costo unidad</th><th class="n">Total gastado</th><th class="n">Transporte</th><th class="n">Costo real unidad</th><th class="n"></th></tr></thead><tbody>${rows}</tbody><tfoot><tr><td>Totales${q ? ' (filtrados)' : ''}</td><td class="n">${T.cant}</td><td class="n">${T.vend}</td><td class="n">${T.cant - T.vend}</td><td></td><td class="n">${m(T.compra)}</td><td class="n">${m(T.tr)}</td><td class="n">${m(T.total)}</td><td></td></tr></tfoot></table></div>`;
 }
 $('qIn').addEventListener('input', renderIn);
 $('tIn').addEventListener('click', async e => {
@@ -415,6 +423,7 @@ function renderOut() {
     const g = (v.precio - unit) * v.cant;
     const nom = it ? it.nom : v.itemNom;
     const st = v.anulada ? '<span class="by">Anulada por ' + esc(v.anuladaPor && v.anuladaPor.nombre) + '</span>'
+      : v.cerrada ? '<span class="by">Día cerrado</span>'
       : (it && !it.borrado ? `<button class="sm del" data-rv="${esc(v.id)}">Anular</button>` : '<span class="by">Artículo borrado</span>');
     return `<tr class="${v.anulada ? 'void' : ''}"><td>${esc(v.fecha)}<br><span class="by">${esc(fdate(v.creado))}</span></td><td>${esc(nom)}</td><td>${esc(v.por && v.por.nombre)}</td><td class="n">${v.cant}</td><td class="n">${m(v.precio)}</td><td class="n">${m(v.precio * v.cant)}</td><td class="n ${g < 0 ? 'neg' : 'pos'}">${m(g)}</td><td class="n">${st}</td></tr>`;
   }).join('');
@@ -481,11 +490,12 @@ $('cards').addEventListener('click', e => {
   log(b, 'venta', 'Vendió ' + q + ' × «' + it.nom + '» a ' + m(p) + ' = ' + m(q * p) + ' (ganancia ' + m((p - c.unit) * q) + ')');
   send(b);
   e.target.blur();
-  toast('Venta registrada: ' + q + ' × ' + it.nom);
+  const left = c.stock - q;
+  toast('Venta registrada: ' + q + ' × ' + it.nom + ' · ' + (left > 0 ? 'quedan ' + left + ' en existencia' : 'se agotó'));
 });
 $('tVen').addEventListener('click', async e => {
   const rv = e.target.dataset.rv; if (!rv) return;
-  const v = ventas.find(x => x.id === rv); if (!v || v.anulada) return;
+  const v = ventas.find(x => x.id === rv); if (!v || v.anulada || v.cerrada) return;
   const it = allItems.get(v.item);
   const ok = await ask('¿Anular esta venta?', v.cant + ' × «' + (it ? it.nom : v.itemNom) + '» a ' + m(v.precio) + '. Las unidades vuelven a la existencia y quedará anotado que la anulaste.', 'Anular venta');
   if (!ok) return;
@@ -558,8 +568,118 @@ $('bCopy').onclick = async () => {
 };
 $('bPrint').onclick = () => window.print();
 
+/* ---------- Cierre del día ---------- */
+const pl = (n, w, ws) => n + ' ' + (n === 1 ? w : (ws || w + 's'));
+const costOf = v => {
+  if (typeof v.costoUnit === 'number' && v.costoUnit > 0) return v.costoUnit;
+  const it = allItems.get(v.item); return it ? calc(it).unit : 0;
+};
+function summarize(list) {
+  const t = { ventas: list.length, unidades: 0, ingresos: 0, costo: 0, ganancia: 0 };
+  const art = new Map(), per = new Map();
+  list.forEach(v => {
+    const ing = v.precio * v.cant, cost = costOf(v) * v.cant, g = ing - cost;
+    t.unidades += v.cant; t.ingresos += ing; t.costo += cost; t.ganancia += g;
+    const it = allItems.get(v.item);
+    const a = art.get(v.item) || { item: v.item, nom: it ? it.nom : v.itemNom, unidades: 0, ingreso: 0, costo: 0, ganancia: 0 };
+    a.unidades += v.cant; a.ingreso += ing; a.costo += cost; a.ganancia += g; art.set(v.item, a);
+    const k = (v.por && v.por.uid) || '?';
+    const p = per.get(k) || { nombre: (v.por && v.por.nombre) || '—', ventas: 0, unidades: 0, ingreso: 0, ganancia: 0 };
+    p.ventas++; p.unidades += v.cant; p.ingreso += ing; p.ganancia += g; per.set(k, p);
+  });
+  const r = o => { ['ingresos', 'costo', 'ganancia', 'ingreso'].forEach(f => { if (f in o) o[f] = round2(o[f]); }); return o; };
+  return {
+    ...r(t),
+    articulos: [...art.values()].sort((a, b) => b.ingreso - a.ingreso).map(r),
+    personas: [...per.values()].sort((a, b) => b.ingreso - a.ingreso).map(r)
+  };
+}
+const artTable = (rows, withStock) => rows.length ? `<div class="scroll"><table class="stack"><thead><tr><th>Artículo</th><th class="n">Unidades</th><th class="n">Precio promedio</th><th class="n">Ingreso</th><th class="n">Costo</th><th class="n">Ganancia</th>${withStock ? '<th class="n">Queda en existencia</th>' : ''}</tr></thead><tbody>${rows.map(a => {
+  const it = withStock ? allItems.get(a.item) : null, st = it && !it.borrado ? calc(it).stock : null;
+  return `<tr><td>${esc(a.nom)}</td><td class="n">${a.unidades}</td><td class="n">${m(a.unidades ? a.ingreso / a.unidades : 0)}</td><td class="n">${m(a.ingreso)}</td><td class="n">${m(a.costo)}</td><td class="n ${a.ganancia < 0 ? 'neg' : 'pos'}">${m(a.ganancia)}</td>${withStock ? `<td class="n">${st === null ? '—' : st + stTag(st)}</td>` : ''}</tr>`;
+}).join('')}</tbody></table></div>` : '<div class="empty">No hay ventas sin cerrar en este día.</div>';
+const perTable = rows => rows.length ? `<div class="scroll"><table class="stack"><thead><tr><th>Persona</th><th class="n">Ventas</th><th class="n">Unidades</th><th class="n">Ingreso</th><th class="n">Ganancia</th></tr></thead><tbody>${rows.map(p => `<tr><td>${esc(p.nombre)}</td><td class="n">${p.ventas}</td><td class="n">${p.unidades}</td><td class="n">${m(p.ingreso)}</td><td class="n ${p.ganancia < 0 ? 'neg' : 'pos'}">${m(p.ganancia)}</td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">—</div>';
+const longDate = f => { const [y, mo, d] = f.split('-').map(Number); return new Date(y, mo - 1, d).toLocaleDateString('es', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }); };
+let cSum = null;
+function renderCierre() {
+  if (!me) return;
+  const f = $('cFecha').value || today();
+  const open = ventas.filter(v => !v.anulada && !v.cerrada);
+  const list = open.filter(v => v.fecha === f);
+  cSum = summarize(list);
+  // ventas sin cerrar de días anteriores
+  const old = new Map();
+  open.filter(v => v.fecha < today()).forEach(v => old.set(v.fecha, (old.get(v.fecha) || 0) + 1));
+  $('cierreN').textContent = old.size; $('cierreN').hidden = !old.size;
+  const oldOther = [...old].filter(([d]) => d !== f).sort();
+  $('cOld').hidden = !oldOther.length;
+  $('cOld').innerHTML = oldOther.length ? '<span><b>Hay días sin cerrar:</b> ' + oldOther.map(([d, n]) => `<button type="button" class="sm ghost" data-cd="${esc(d)}">${esc(d)} (${n} ${n === 1 ? 'venta' : 'ventas'})</button>`).join(' ') + '</span>' : '';
+  const done = cierres.filter(c => c.fecha === f);
+  $('cTitle').textContent = 'Cierre del ' + longDate(f);
+  $('cInfo').textContent = done.length ? (done.length === 1 ? 'Este día ya tiene 1 cierre; lo que ves abajo son las ventas hechas después.' : 'Este día ya tiene ' + done.length + ' cierres; lo que ves abajo son las ventas hechas después.') : '';
+  const k = (l, v, main) => `<div class="ck${main ? ' main' : ''}"><span>${l}</span><b>${v}</b></div>`;
+  $('cKpis').innerHTML = k('Ingresos del día', m(cSum.ingresos), true) + k('Costo de lo vendido', m(cSum.costo)) + k('Ganancia del día', m(cSum.ganancia)) + k('Ventas', cSum.ventas) + k('Unidades que salieron', cSum.unidades);
+  $('cArt').innerHTML = artTable(cSum.articulos, true);
+  $('cPer').innerHTML = perTable(cSum.personas);
+  $('cBtn').disabled = !list.length;
+  $('cBtn').textContent = list.length ? 'Cerrar el día (' + list.length + (list.length === 1 ? ' venta)' : ' ventas)') : 'No hay ventas para cerrar';
+  cajaDif();
+  $('cList').innerHTML = cierres.length ? cierres.map(c => {
+    const dif = typeof c.diferencia === 'number' ? (Math.abs(c.diferencia) < 0.005 ? 'Caja cuadrada' : (c.diferencia > 0 ? 'Sobraron ' : 'Faltaron ') + m(Math.abs(c.diferencia))) : '';
+    return `<details class="cl"><summary><span><b>${esc(c.fecha)}</b>${c.numero > 1 ? ' · cierre ' + c.numero : ''}<small>Cerró ${esc(c.por && c.por.nombre)} · ${esc(fdate(c.creado))}</small></span><span><small>Ingresos</small><b>${m(c.ingresos)}</b></span><span><small>Ganancia</small><b class="${c.ganancia < 0 ? 'neg' : 'pos'}">${m(c.ganancia)}</b></span><span><small>${pl(c.ventas, 'venta')} · ${pl(c.unidades, 'unidad', 'unidades')}</small>${dif ? `<small>${esc(dif)}</small>` : ''}</span></summary>
+    <div class="in"><p class="by">Costo de lo vendido ${m(c.costo)}${typeof c.caja === 'number' ? ' · efectivo contado ' + m(c.caja) : ''}${c.nota ? ' · Nota: ' + esc(c.nota) : ''}</p>${artTable(c.articulos || [], false)}<h3 style="margin-top:16px">Por persona</h3>${perTable(c.personas || [])}</div></details>`;
+  }).join('') : '<div class="empty">Todavía no se ha hecho ningún cierre.</div>';
+}
+function cajaDif() {
+  const v = $('cCaja').value;
+  if (v === '' || !cSum) { $('cDif').textContent = ''; return; }
+  const d = round2(num(v) - cSum.ingresos);
+  $('cDif').textContent = Math.abs(d) < 0.005 ? 'La caja cuadra con las ventas.' : (d > 0 ? 'Sobran ' : 'Faltan ') + m(Math.abs(d)) + ' respecto a las ventas del día (' + m(cSum.ingresos) + ').';
+  $('cDif').style.color = Math.abs(d) < 0.005 ? 'var(--pr)' : 'var(--cr)';
+}
+$('cFecha').addEventListener('input', renderCierre);
+$('cCaja').addEventListener('input', cajaDif);
+$('cOld').addEventListener('click', e => { const d = e.target.dataset.cd; if (d) { $('cFecha').value = d; renderCierre(); } });
+$('cPrint').onclick = () => window.print();
+$('fCierre').addEventListener('submit', async e => {
+  e.preventDefault();
+  const f = $('cFecha').value || today();
+  const list = ventas.filter(v => !v.anulada && !v.cerrada && v.fecha === f);
+  if (!list.length) return;
+  if (f > today()) { $('cErr').textContent = 'No se puede cerrar un día que todavía no llega.'; $('cErr').hidden = false; return; }
+  const sum = summarize(list);
+  const cajaV = $('cCaja').value;
+  const caja = cajaV === '' ? null : round2(num(cajaV));
+  const ok = await ask('¿Cerrar el ' + longDate(f) + '?', pl(sum.ventas, 'venta') + ', ' + pl(sum.unidades, 'unidad', 'unidades') + ', ingresos ' + m(sum.ingresos) + ', ganancia ' + m(sum.ganancia) + '. Después del cierre estas ventas no se podrán anular.', 'Cerrar el día');
+  if (!ok) return;
+  $('cErr').hidden = true;
+  const ref = doc(collection(db, 'cierres'));
+  const numero = cierres.filter(c => c.fecha === f).length + 1;
+  const data = {
+    fecha: f, numero, ventas: sum.ventas, unidades: sum.unidades, ingresos: sum.ingresos, costo: sum.costo, ganancia: sum.ganancia,
+    caja, diferencia: caja === null ? null : round2(caja - sum.ingresos), nota: $('cNota').value.trim().slice(0, 200),
+    articulos: sum.articulos.map(({ nom, unidades, ingreso, costo, ganancia }) => ({ nom, unidades, ingreso, costo, ganancia })),
+    personas: sum.personas, ventaIds: list.map(v => v.id), por: by(), creado: serverTimestamp()
+  };
+  const ids = list.map(v => v.id);
+  try {
+    for (let i = 0; i < ids.length || i === 0; i += 450) {
+      const b = writeBatch(db);
+      if (i === 0) {
+        b.set(ref, data);
+        log(b, 'cierre', 'Cerró el ' + f + (numero > 1 ? ' (cierre ' + numero + ')' : '') + ': ' + pl(sum.ventas, 'venta') + ', ' + pl(sum.unidades, 'unidad', 'unidades') + ', ingresos ' + m(sum.ingresos) + ', ganancia ' + m(sum.ganancia) + (caja === null ? '' : ', caja ' + m(caja) + ' (' + (data.diferencia === 0 ? 'cuadrada' : (data.diferencia > 0 ? 'sobran ' : 'faltan ') + m(Math.abs(data.diferencia))) + ')'));
+      }
+      ids.slice(i, i + 450).forEach(id => b.update(doc(db, 'ventas', id), { cerrada: true, cierreId: ref.id }));
+      if (ids.length <= 450) { send(b); break; }
+      await b.commit();
+    }
+    $('cCaja').value = ''; $('cNota').value = '';
+    toast('Día cerrado: ' + m(sum.ingresos) + ' en ventas, ' + m(sum.ganancia) + ' de ganancia');
+  } catch (err) { toast(errText(err), true); }
+});
+
 /* ---------- Historial ---------- */
-const kinds = { entrada: 'Entrada', venta: 'Venta', edicion: 'Edición', precio: 'Precio', borrado: 'Borrado', anulacion: 'Anulación', negocio: 'Negocio', usuario: 'Usuario', importacion: 'Importación', cuenta: 'Cuenta' };
+const kinds = { entrada: 'Entrada', venta: 'Venta', edicion: 'Edición', precio: 'Precio', borrado: 'Borrado', anulacion: 'Anulación', cierre: 'Cierre', negocio: 'Negocio', usuario: 'Usuario', importacion: 'Importación', cuenta: 'Cuenta' };
 function renderHistPeople() {
   const sel = $('hPer'), v = sel.value;
   const people = new Map(users.map(u => [u.uid, u.nombre]));
@@ -747,11 +867,11 @@ $('bPaste').onclick = () => importData($('tPaste').value.trim());
 
 function render() {
   if (!me) return;
-  renderBiz(); renderLow(); renderTop(); renderIn(); renderOut(); renderRep(); renderUsers();
+  renderBiz(); renderLow(); renderTop(); renderIn(); renderOut(); renderRep(); renderUsers(); renderCierre();
 }
 
 /* ---------- Pestañas ---------- */
-const tabs = ['entrada', 'salida', 'ganancias', 'historial', 'usuarios'];
+const tabs = ['entrada', 'salida', 'ganancias', 'cierre', 'historial', 'usuarios'];
 function route() {
   let h = location.hash.slice(1);
   if (!tabs.includes(h) || (h === 'usuarios' && (!me || me.rol !== 'admin'))) h = 'entrada';
@@ -762,7 +882,6 @@ function route() {
   });
 }
 addEventListener('hashchange', route);
-addEventListener('beforeprint', () => { if (location.hash !== '#ganancias') { location.hash = 'ganancias'; route(); } });
 
 /* Nombre del negocio en la pantalla de entrada (guardado de la última visita) */
 try { const n = localStorage.getItem('inventario-negocio'); if (n) $('aBiz').textContent = n; } catch (e) {}

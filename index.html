@@ -116,6 +116,7 @@
    <a href="#entrada" data-t="entrada">Entrada</a>
    <a href="#salida" data-t="salida">Salida</a>
    <a href="#ganancias" data-t="ganancias">Ganancias</a>
+   <a href="#cierre" data-t="cierre">Cierre <span class="badge" id="cierreN" hidden></span></a>
    <a href="#historial" data-t="historial">Historial</a>
    <a href="#usuarios" data-t="usuarios" class="adminonly">Usuarios <span class="badge" id="pendN" hidden></span></a>
   </nav>
@@ -123,6 +124,7 @@
 </header>
 
 <main class="band"><div class="wrap">
+ <div class="printhead"><strong id="pName"></strong><div id="pOwn"></div><div id="pDate"></div></div>
  <div class="note alert" id="lowNote" hidden></div>
  <div class="note" id="pendNote" hidden></div>
 
@@ -169,7 +171,6 @@
  </section>
 
  <section id="ganancias" hidden>
-  <div class="printhead"><strong id="pName"></strong><div id="pOwn"></div><div id="pDate"></div></div>
   <h2 id="gTitle">Informe de ganancias</h2>
   <p class="lead" id="gLead"></p>
   <div class="panel">
@@ -182,12 +183,35 @@
   <div id="tPer"></div>
  </section>
 
+ <section id="cierre" hidden>
+  <h2 id="cTitle">Cierre del día</h2>
+  <p class="lead">Resume las ventas del día según los artículos vendidos: lo que entró, lo que costó y lo que se ganó. Al cerrar, esas ventas quedan selladas y ya no se pueden anular. Si se vende algo después del cierre, queda para un segundo cierre del mismo día.</p>
+  <div class="note alert" id="cOld" hidden></div>
+  <div class="tools" style="margin-top:0"><label style="margin:0">Día<input id="cFecha" type="date"></label><span class="by" id="cInfo"></span></div>
+  <div class="ckpis" id="cKpis"></div>
+  <h3 style="margin-top:24px">Por artículo</h3>
+  <div id="cArt"></div>
+  <div class="grid2" style="margin-top:24px">
+   <div><h3>Por persona</h3><div id="cPer"></div></div>
+   <form id="fCierre" class="panel" autocomplete="off" novalidate>
+    <h3>Cerrar el día</h3>
+    <label>Efectivo contado en caja (<span class="cur">$</span>) — opcional<input id="cCaja" type="number" min="0" step="0.01" inputmode="decimal" placeholder="Lo que hay en caja al cerrar"></label>
+    <div class="by" id="cDif"></div>
+    <label>Nota — opcional<input id="cNota" maxlength="200" placeholder="Ej. Se pagó un flete en efectivo"></label>
+    <div class="warn" id="cErr" role="alert" hidden></div>
+    <div class="acts"><button type="submit" id="cBtn">Cerrar el día</button><button type="button" class="ghost" id="cPrint">Imprimir</button></div>
+   </form>
+  </div>
+  <h3 style="margin-top:32px">Cierres realizados</h3>
+  <div id="cList"></div>
+ </section>
+
  <section id="historial" hidden>
   <h2>Historial de movimientos</h2>
   <p class="lead">Cada entrada, venta, cambio de precio, borrado o anulación queda anotado con la persona que lo hizo y la hora. Nadie puede editar ni borrar este historial.</p>
   <div class="tools" style="margin-top:0">
    <label style="margin:0">Persona<select id="hPer"><option value="">Todas</option></select></label>
-   <label style="margin:0">Tipo<select id="hTipo"><option value="">Todos</option><option value="entrada">Entradas</option><option value="venta">Ventas</option><option value="edicion">Ediciones</option><option value="precio">Cambios de precio</option><option value="borrado">Borrados</option><option value="anulacion">Anulaciones</option><option value="negocio">Datos del negocio</option><option value="usuario">Usuarios</option><option value="importacion">Importaciones</option></select></label>
+   <label style="margin:0">Tipo<select id="hTipo"><option value="">Todos</option><option value="entrada">Entradas</option><option value="venta">Ventas</option><option value="edicion">Ediciones</option><option value="precio">Cambios de precio</option><option value="borrado">Borrados</option><option value="anulacion">Anulaciones</option><option value="cierre">Cierres del día</option><option value="negocio">Datos del negocio</option><option value="usuario">Usuarios</option><option value="importacion">Importaciones</option></select></label>
    <label style="margin:0">Buscar<input id="hQ" type="search" placeholder="Artículo o detalle"></label>
   </div>
   <div id="hList"></div>

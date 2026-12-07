@@ -6,6 +6,7 @@ rules_version = '2';
 // - El primer usuario que se registra queda como administrador.
 // - Cada cambio debe llevar el usuario que lo hizo; el historial no se puede editar ni borrar.
 // - Artículos y ventas no se borran: se marcan como borrados o anulados, con quién lo hizo.
+// - Los cierres del día no se pueden editar ni borrar, y las ventas cerradas ya no se pueden anular.
 
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -95,15 +96,37 @@ service cloud.firestore {
         && request.resource.data.precio is number && request.resource.data.precio >= 0
         && request.resource.data.item is string
         && request.resource.data.anulada == false
+        && request.resource.data.get('cerrada', false) == false
         && request.resource.data.por.uid == request.auth.uid
         && request.resource.data.creado == request.time;
-      // anular una venta: solo se marca, con quién y cuándo
-      allow update: if activo() && resource.data.anulada == false
-        && onlyChanged(['anulada', 'anuladaPor', 'anuladaEn'])
-        && request.resource.data.anulada == true
-        && request.resource.data.anuladaPor.uid == request.auth.uid
-        && request.resource.data.anuladaEn == request.time;
+      allow update: if activo() && resource.data.anulada == false && resource.data.get('cerrada', false) == false && (
+        // anular una venta (solo si su día no está cerrado): se marca, con quién y cuándo
+        (onlyChanged(['anulada', 'anuladaPor', 'anuladaEn'])
+          && request.resource.data.anulada == true
+          && request.resource.data.anuladaPor.uid == request.auth.uid
+          && request.resource.data.anuladaEn == request.time)
+        // incluirla en un cierre del día: el cierre debe existir
+        || (onlyChanged(['cerrada', 'cierreId'])
+          && request.resource.data.cerrada == true
+          && request.resource.data.cierreId is string
+          && existsAfter(/databases/$(database)/documents/cierres/$(request.resource.data.cierreId)))
+      );
       allow delete: if false;
+    }
+
+    // Cierres del día: los hace cualquier usuario activo y no se pueden editar ni borrar
+    match /cierres/{id} {
+      allow read: if activo();
+      allow create: if activo()
+        && request.resource.data.fecha is string
+        && request.resource.data.numero is int && request.resource.data.numero >= 1
+        && request.resource.data.ventas is int
+        && request.resource.data.ingresos is number
+        && request.resource.data.ganancia is number
+        && request.resource.data.ventaIds is list
+        && request.resource.data.por.uid == request.auth.uid
+        && request.resource.data.creado == request.time;
+      allow update, delete: if false;
     }
 
     match /historial/{id} {
