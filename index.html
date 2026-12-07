@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Inventario y Ganancias</title>
+<meta name="description" content="Control de inventario: entrada de artículos, precio de venta según el porcentaje de ganancia, registro de ventas e informe de ganancias.">
+<meta name="theme-color" content="#0b4f8a">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png" type="image/png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Inventario">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Literata:opsz,wght@7..72,400;7..72,600;7..72,700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="band">
+ <div class="wrap">
+  <div class="biz">
+   <div><h1 id="bName">Mi negocio</h1><p class="own" id="bOwn"></p><p class="sub">Inventario y ganancias: entrada de artículos, precios de salida y el informe de lo que deja cada uno.</p></div>
+   <div class="hbtns">
+    <button class="sm" id="bEdit" type="button" aria-expanded="false" aria-controls="fBiz">Datos del negocio</button>
+    <button class="sm" id="bBk" type="button" aria-expanded="false" aria-controls="pBk">Copia de seguridad</button>
+    <button class="sm" id="bInstall" type="button" hidden>Instalar app</button>
+   </div>
+  </div>
+
+  <form class="bform" id="fBiz" hidden autocomplete="off">
+   <h3>Datos del negocio</h3>
+   <div class="row">
+    <label>Nombre del negocio<input id="nNom" maxlength="80" placeholder="Ej. Variedades La Esquina"></label>
+    <label>Propietario(s)<input id="nProp" maxlength="160" placeholder="Ej. Ana Pérez y Luis Gómez"></label>
+   </div>
+   <div class="row">
+    <label>Moneda<select id="nMon"><option value="$">$ (genérico)</option><option value="RD$">RD$ peso dominicano</option><option value="US$">US$ dólar</option><option value="€">€ euro</option><option value="MX$">MX$ peso mexicano</option><option value="COP$">COP$ peso colombiano</option><option value="Q">Q quetzal</option><option value="L">L lempira</option><option value="S/">S/ sol</option></select></label>
+    <label>Avisar cuando la existencia baje de<input id="nMin" type="number" min="0" step="1" inputmode="numeric"></label>
+   </div>
+   <div class="acts"><button type="submit">Guardar datos</button><button type="button" class="ghost" id="bBizX">Cerrar</button></div>
+  </form>
+
+  <div class="bform bk" id="pBk" hidden>
+   <h3>Copia de seguridad</h3>
+   <p>Tus datos se guardan solo en este dispositivo. Descarga una copia con frecuencia y guárdala en otro lugar (correo, nube, memoria USB). Con ese archivo puedes restaurar los datos aquí o pasarlos a otro dispositivo.</p>
+   <div class="acts">
+    <button type="button" id="bExport">Descargar copia (.json)</button>
+    <button type="button" class="ghost" id="bCsv">Descargar informe (.csv)</button>
+    <span class="file"><button type="button" class="ghost" tabindex="-1">Restaurar desde archivo</button><input type="file" id="iFile" accept=".json,application/json" aria-label="Restaurar desde archivo"></span>
+   </div>
+   <details>
+    <summary>Pegar datos copiados de la versión anterior</summary>
+    <label>Texto de la copia<textarea id="tPaste" placeholder='{"items":[...],"ventas":[...]}'></textarea></label>
+    <div class="acts"><button type="button" class="ghost" id="bPaste">Restaurar desde el texto</button></div>
+   </details>
+   <div class="msg" id="bkMsg" role="status"></div>
+   <div class="acts"><button type="button" class="ghost" id="bBkX">Cerrar</button></div>
+  </div>
+
+  <div class="kpis">
+   <div class="kpi"><span>Invertido (compra + transporte)</span><b id="kInv">$0,00</b></div>
+   <div class="kpi"><span>Valor en existencia</span><b id="kStock">$0,00</b></div>
+   <div class="kpi"><span>Ganancia esperada</span><b id="kExp">$0,00</b></div>
+   <div class="kpi"><span>Ganancia ya realizada</span><b id="kReal">$0,00</b></div>
+  </div>
+  <nav aria-label="Secciones">
+   <a href="#entrada" data-t="entrada">Entrada</a>
+   <a href="#salida" data-t="salida">Salida</a>
+   <a href="#ganancias" data-t="ganancias">Ganancias</a>
+   <span class="sync" id="sync">Guardado en este dispositivo</span>
+  </nav>
+ </div>
+</header>
+
+<main class="band"><div class="wrap">
+ <div class="note alert" id="lowNote" hidden></div>
+ <div class="note" id="sampleNote" hidden><span>Estás viendo artículos de ejemplo para que veas cómo funciona.</span><button class="sm ghost" id="clearSample">Borrar ejemplos y empezar</button></div>
+
+ <section id="entrada">
+  <h2>Entrada de artículos</h2>
+  <p class="lead">Anota lo que compraste: cantidad, costo por unidad y lo que pagaste de transporte por ese lote. El total se calcula solo.</p>
+  <div class="grid2">
+   <form id="fIn" class="panel" autocomplete="off" novalidate>
+    <h3 id="fTitle">Nuevo artículo</h3>
+    <label>Artículo<input id="iNom" required maxlength="80" placeholder="Ej. Camiseta algodón talla M"></label>
+    <div class="row">
+     <label>Cantidad<input id="iCant" type="number" min="1" step="1" required inputmode="numeric"></label>
+     <label>Costo por unidad (<span class="cur">$</span>)<input id="iCosto" type="number" min="0" step="0.01" required inputmode="decimal"></label>
+    </div>
+    <div class="row">
+     <label>Transporte del lote (<span class="cur">$</span>)<input id="iTr" type="number" min="0" step="0.01" value="0" inputmode="decimal"></label>
+     <label>Fecha de compra<input id="iFecha" type="date"></label>
+    </div>
+    <div class="warn" id="inErr" role="alert" hidden></div>
+    <div class="acts"><button type="submit" id="bSave">Agregar al inventario</button><button type="button" class="ghost" id="bCancel" hidden>Cancelar edición</button></div>
+   </form>
+   <div class="result" aria-live="polite">
+    <div style="font-size:15px">Total gastado en este lote</div>
+    <div class="big" id="rTot">$0,00</div>
+    <ul class="sum">
+     <li><span id="rCalc">0 × $0,00</span><b id="rCompra">$0,00</b></li>
+     <li><span>Transporte</span><b id="rTr">$0,00</b></li>
+     <li><span>Costo total con transporte</span><b id="rAll">$0,00</b></li>
+     <li><span>Costo real por unidad</span><b id="rUnit">$0,00</b></li>
+    </ul>
+   </div>
+  </div>
+  <div class="tools"><h3>Artículos en inventario</h3><label style="margin:0">Buscar<input id="qIn" type="search" placeholder="Nombre del artículo"></label></div>
+  <div id="tIn"></div>
+ </section>
+
+ <section id="salida" hidden>
+  <h2>Salida y precio de venta</h2>
+  <p class="lead">Para cada artículo pon el porcentaje que quieres ganarle. El precio de venta sale del costo real por unidad (compra + transporte). Registra aquí cada venta para descontarla de la existencia.</p>
+  <div class="tools" style="margin-top:0"><span></span><label style="margin:0">Buscar<input id="qOut" type="search" placeholder="Nombre del artículo"></label></div>
+  <div id="cards" class="cards"></div>
+  <h3 style="margin-top:32px">Ventas registradas</h3>
+  <div id="tVen"></div>
+ </section>
+
+ <section id="ganancias" hidden>
+  <div class="printhead"><strong id="pName"></strong><div id="pOwn"></div><div id="pDate"></div></div>
+  <h2 id="gTitle">Informe de ganancias</h2>
+  <p class="lead" id="gLead"></p>
+  <div class="panel">
+   <div class="legend"><span><i></i>Ganancia esperada del lote completo</span><span><i class="r"></i>Ganancia ya realizada en ventas</span></div>
+   <div class="bars" id="bars"></div>
+  </div>
+  <div class="tools"><h3>Detalle por artículo</h3><div class="acts" style="margin:0"><button class="sm ghost" id="bCopy">Copiar informe</button><button class="sm ghost" id="bPrint">Imprimir o PDF</button></div></div>
+  <div class="scroll"><div id="tRep"></div></div>
+ </section>
+</div></main>
+
+<footer>Inventario y Ganancias · funciona sin internet · los datos se quedan en este dispositivo</footer>
+
+<div class="toast" id="toast" hidden><span id="tMsg"></span><button class="sm" id="tUndo">Deshacer</button></div>
+
+<script src="app.js"></script>
+</body>
+</html>
