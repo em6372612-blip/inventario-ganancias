@@ -167,24 +167,44 @@
     </ul>
    </div>
   </div>
-  <div class="tools"><h3>Artículos en inventario</h3><label style="margin:0">Buscar<input id="qIn" type="search" placeholder="Nombre o código"></label></div>
+  <div class="tools"><h3>Artículos en inventario</h3><div class="acts" style="margin:0;align-items:end"><button type="button" class="sm ghost" id="bLab" aria-expanded="false" aria-controls="pLab">Códigos de barras</button><label style="margin:0">Buscar<input id="qIn" type="search" placeholder="Nombre o código"></label></div></div>
+  <div class="panel labs" id="pLab" hidden>
+   <h3>Imprimir etiquetas con código de barras</h3>
+   <p class="by">Marca los artículos y cuántas etiquetas quieres de cada uno. Pega la etiqueta en el artículo y, al vender, pásala por el lector en Salida.</p>
+   <div class="acts" style="margin-top:0">
+    <button type="button" class="sm ghost" id="labAll">Marcar todos</button>
+    <button type="button" class="sm ghost" id="labStock">Una por unidad en existencia</button>
+    <label style="margin:0">Tamaño<select id="labSize"><option value="hoja">Hoja carta o A4 (varias por hoja)</option><option value="termica">Impresora de etiquetas 50 × 25 mm</option></select></label>
+    <label style="margin:0" class="chk"><input type="checkbox" id="labPrice" checked> Mostrar precio</label>
+   </div>
+   <div id="labList"></div>
+   <div class="acts"><button type="button" id="labPrint">Imprimir etiquetas</button><button type="button" class="ghost" id="labX">Cerrar</button><span class="by" id="labN"></span></div>
+  </div>
   <div id="tIn"></div>
  </section>
 
  <section id="salida" hidden>
   <h2>Salida y precio de venta</h2>
   <p class="lead">Escribe el código del artículo, la cantidad vendida y listo: la venta se descuenta de la existencia.<span class="nv"> Abajo puedes ajustar el porcentaje de ganancia de cada artículo; el precio sale del costo real por unidad (compra + transporte).</span></p>
-  <form id="fQs" class="panel qs" autocomplete="off" novalidate>
-   <h3>Venta rápida por código</h3>
-   <div class="qsrow">
-    <label>Código<input id="qsCod" inputmode="numeric" placeholder="Ej. 001" enterkeyhint="next"></label>
-    <label>Cantidad vendida<input id="qsCant" type="number" min="1" step="1" value="1" inputmode="numeric" enterkeyhint="done"></label>
-    <label>Precio cobrado (<span class="cur">$</span>)<input id="qsPre" type="number" min="0" step="0.01" inputmode="decimal"></label>
-    <button type="submit" id="qsBtn" disabled>Registrar venta</button>
-   </div>
-   <div class="qsinfo" id="qsInfo" role="status">Escribe el código del artículo (por ejemplo 1 o 001).</div>
+  <section class="panel qs" id="carrito" aria-label="Venta en curso">
+   <div class="qshead"><h3>Venta en curso</h3><span class="by" id="scanHint">Escribe el código o pásalo por el lector de código de barras</span></div>
+   <form id="fAdd" class="qsrow" autocomplete="off" novalidate>
+    <label>Código<input id="qsCod" inputmode="numeric" placeholder="Ej. 001" enterkeyhint="go" autofocus></label>
+    <label>Cantidad<input id="qsCant" type="number" min="1" step="1" value="1" inputmode="numeric"></label>
+    <button type="submit" id="qsAdd" class="ghost">Agregar</button>
+   </form>
+   <div class="qsinfo" id="qsInfo" role="status"></div>
    <div class="warn" id="qsErr" role="alert" hidden></div>
-  </form>
+   <div id="cart"></div>
+   <div class="cartfoot" id="cartFoot" hidden>
+    <div class="cartsum"><span id="cartN"></span><b id="cartTot"></b></div>
+    <div class="cartpay">
+     <label>Efectivo recibido (<span class="cur">$</span>) — opcional<input id="cartCash" type="number" min="0" step="0.01" inputmode="decimal"></label>
+     <div class="by" id="cartChange"></div>
+    </div>
+    <div class="acts"><button type="button" id="cartOk">Cobrar y registrar venta</button><button type="button" class="ghost del" id="cartX">Cancelar venta</button></div>
+   </div>
+  </section>
   <div class="tools"><h3>Todos los artículos</h3><label style="margin:0">Buscar<input id="qOut" type="search" placeholder="Nombre o código"></label></div>
   <div id="cards" class="cards"></div>
   <h3 style="margin-top:32px">Ventas registradas</h3>
@@ -262,6 +282,7 @@
 <dialog id="dlg"><form method="dialog"><h3 id="dTitle"></h3><p id="dMsg"></p><div class="acts"><button value="ok" class="del" id="dOk">Confirmar</button><button value="no" class="ghost">Cancelar</button></div></form></dialog>
 <div class="toast" id="toast" hidden><span id="tMsg"></span></div>
 
+<div id="labels" aria-hidden="true"></div>
 <script type="module" src="app.js"></script>
 </body>
 </html>

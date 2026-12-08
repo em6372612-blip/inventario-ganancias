@@ -196,6 +196,7 @@ body:not(.isowner) .owneronly{display:none}
 .qs{margin-bottom:8px;border-color:var(--pr)}
 .qs h3{margin-top:0}
 .qsrow{display:grid;grid-template-columns:minmax(7em,.8fr) minmax(8em,1fr) minmax(9em,1fr) auto;gap:14px;align-items:end}
+@page{margin:8mm}
 .qsrow label{margin:0}
 .qsrow button{min-height:44px}
 #qsCod{font:700 22px/1.2 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;letter-spacing:1px}
@@ -206,3 +207,41 @@ body:not(.isowner) .owneronly{display:none}
 
 /* Vendedor: solo Salida y Cierre, sin costos ni ganancias */
 body:not(.isadmin) .nv{display:none!important}
+
+/* Venta en curso */
+.qshead{display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap}
+.qshead h3{margin:0 0 12px}
+#carrito .qsrow{grid-template-columns:minmax(9em,2fr) minmax(7em,1fr) auto}
+.cartempty{margin-top:14px}
+.carttab{margin-top:14px}
+.carttab input{width:7.5em;text-align:right;padding:8px}
+.carttab tr.bad td{color:var(--cr)}
+.cartfoot{margin-top:14px;border-top:1px solid var(--line);padding-top:14px}
+.cartsum{display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap}
+.cartsum b{font-size:clamp(24px,5vw,34px);color:var(--pr)}
+.cartpay{display:grid;grid-template-columns:minmax(12em,18em) 1fr;gap:14px;align-items:end;margin-top:10px}
+.cartpay label{margin:0}
+.cartpay .by{padding-bottom:12px;font-weight:600}
+@media(max-width:600px){#carrito .qsrow{grid-template-columns:1fr 1fr}#carrito .qsrow label:first-child{grid-column:1/-1}#carrito .qsrow button{grid-column:1/-1}.cartpay{grid-template-columns:1fr}.carttab input{width:100%;max-width:9em}}
+/* Etiquetas */
+.labs{margin:12px 0 8px}
+.labs .chk{display:flex;align-items:center;gap:8px;color:var(--ink)}
+.labs .chk input{width:auto}
+.bcprev{width:150px;height:44px;background:#fff;border-radius:4px;padding:3px}
+.bcprev .bc{width:100%;height:100%;display:block}
+#labels{display:none}
+@media print{
+  body.printlabels > *:not(#labels){display:none!important}
+  body.printlabels{background:#fff}
+  body.printlabels #labels{display:flex;flex-wrap:wrap;gap:0;color:#000;font-family:Manrope,system-ui,sans-serif}
+  #labels .lab{box-sizing:border-box;break-inside:avoid;page-break-inside:avoid;display:flex;flex-direction:column;justify-content:center;overflow:hidden;background:#fff}
+  #labels .lab .bc{display:block;width:100%}
+  #labels .lnm{font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  #labels .lft{display:flex;justify-content:space-between;align-items:baseline}
+  #labels .lcod{font-family:ui-monospace,Menlo,Consolas,monospace;letter-spacing:2px}
+  #labels.size-hoja .lab{width:63mm;height:30mm;padding:2.5mm 4mm;border:0.2mm dashed #bbb}
+  #labels.size-hoja .lnm{font-size:9pt}#labels.size-hoja .bc{height:14mm}#labels.size-hoja .lft{font-size:9pt}
+  #labels.size-termica .lab{width:50mm;height:25mm;padding:1.5mm 2.5mm;page-break-after:always}
+  #labels.size-termica .lnm{font-size:8pt}#labels.size-termica .bc{height:12mm}#labels.size-termica .lft{font-size:8pt}
+}
+body.printlabels #labels .lab .bc rect{fill-opacity:1}

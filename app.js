@@ -11,6 +11,7 @@ import {
   doc, collection, getDoc, onSnapshot, writeBatch, runTransaction, serverTimestamp, increment, query, orderBy, limit
 } from './vendor/firebase-firestore.js';
 import { firebaseConfig } from './firebase-config.js';
+import { barcodeSVG } from './barcode.js';
 
 const $ = id => document.getElementById(id);
 const nf = new Intl.NumberFormat(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -465,7 +466,7 @@ $('tIn').addEventListener('click', async e => {
 
 /* ---------- Salida ---------- */
 function renderOut() {
-  if ($('qsCod')) { const keep = qsIt; qsFind(); if (keep && qsIt === null) qsErr(''); }
+  renderCart(); renderLabList();
   const q = $('qOut').value, list = items.filter(it => match(it, q));
   const focusId = document.activeElement && document.activeElement.closest && document.activeElement.closest('.card') ? document.activeElement.closest('.card').dataset.id : null;
   if (!focusId) {
@@ -493,7 +494,7 @@ function renderOut() {
     const st = v.anulada ? '<span class="by">Anulada por ' + esc(v.anuladaPor && v.anuladaPor.nombre) + '</span>'
       : v.cerrada ? '<span class="by">Día cerrado</span>'
       : (it && !it.borrado ? `<button class="sm del" data-rv="${esc(v.id)}">Anular</button>` : '<span class="by">Artículo borrado</span>');
-    return `<tr class="${v.anulada ? 'void' : ''}"><td>${esc(v.fecha)}<br><span class="by">${esc(fdate(v.creado))}</span></td><td>${esc(nom)}</td><td>${esc(v.por && v.por.nombre)}</td><td class="n">${v.cant}</td><td class="n">${m(v.precio)}</td><td class="n">${m(v.precio * v.cant)}</td><td class="n nv ${g < 0 ? 'neg' : 'pos'}">${m(g)}</td><td class="n">${st}</td></tr>`;
+    return `<tr class="${v.anulada ? 'void' : ''}"><td>${esc(v.fecha)}<br><span class="by">${esc(fdate(v.creado))}${v.ticket ? ' · ticket ' + esc(v.ticket) : ''}</span></td><td>${esc(nom)}</td><td>${esc(v.por && v.por.nombre)}</td><td class="n">${v.cant}</td><td class="n">${m(v.precio)}</td><td class="n">${m(v.precio * v.cant)}</td><td class="n nv ${g < 0 ? 'neg' : 'pos'}">${m(g)}</td><td class="n">${st}</td></tr>`;
   }).join('');
   $('tVen').innerHTML = `<div class="scroll"><table class="stack"><thead><tr><th>Fecha</th><th>Artículo</th><th>Vendió</th><th class="n">Cantidad</th><th class="n">Precio</th><th class="n">Ingreso</th><th class="n nv">Ganancia</th><th class="n"></th></tr></thead><tbody>${rows}</tbody></table></div>`;
 }
@@ -569,36 +570,170 @@ $('cards').addEventListener('click', e => {
   e.target.blur();
 });
 
-/* Venta rápida: se escribe el código, aparece el artículo y se pone la cantidad */
-let qsIt = null;
+/* ---------- Venta en curso (carrito) ----------
+   Se agregan los artículos por código (escrito o leído con el lector de código de barras) y al
+   final se cobra: todas las líneas se registran juntas, con un mismo número de ticket. */
+const CART_KEY = 'inventario-carrito';
+let cart = [];
+try { cart = JSON.parse(localStorage.getItem(CART_KEY) || '[]').filter(l => l && l.id && l.q > 0); } catch (e) { cart = []; }
+const saveCart = () => { try { localStorage.setItem(CART_KEY, JSON.stringify(cart)); } catch (e) {} };
 const qsErr = t => { $('qsErr').textContent = t || ''; $('qsErr').hidden = !t; };
-function qsFind() {
-  const raw = $('qsCod').value.trim();
-  const prev = qsIt;
-  qsIt = /^\d+$/.test(raw) ? items.find(it => it.cod === +raw) || null : null;
-  qsErr('');
-  if (!raw) { $('qsInfo').innerHTML = 'Escribe el código del artículo (por ejemplo 1 o 001).'; $('qsInfo').className = 'qsinfo'; }
-  else if (!qsIt) { $('qsInfo').innerHTML = 'No hay ningún artículo con el código <b>' + esc(raw) + '</b>.'; $('qsInfo').className = 'qsinfo bad'; }
-  else {
-    const c = calc(qsIt);
-    $('qsInfo').innerHTML = codTag(qsIt) + '<b>' + esc(qsIt.nom) + '</b> · existencia ' + c.stock + stTag(c.stock) + ' · precio ' + m(c.precio);
-    $('qsInfo').className = 'qsinfo ok';
-    if (qsIt !== prev) $('qsPre').value = c.precio.toFixed(2);
-  }
-  if (!qsIt) $('qsPre').value = '';
-  $('qsBtn').disabled = !qsIt;
+const qsInfo = (h, cls) => { $('qsInfo').innerHTML = h || ''; $('qsInfo').className = 'qsinfo' + (cls ? ' ' + cls : ''); };
+const findCod = raw => { const d = String(raw).replace(/\D/g, ''); return d ? items.find(it => it.cod === +d) || null : null; };
+function addToCart(raw, q) {
+  raw = String(raw || '').trim(); qsErr('');
+  if (!raw) return false;
+  const it = findCod(raw);
+  if (!it) { qsInfo('No hay ningún artículo con el código <b>' + esc(raw) + '</b>.', 'bad'); beep(false); return false; }
+  const c = calc(it), line = cart.find(l => l.id === it.id), ya = line ? line.q : 0;
+  if (c.stock - ya < 1) { qsInfo(codTag(it) + '<b>' + esc(it.nom) + '</b>: ' + (c.stock < 1 ? 'está agotado.' : 'ya agregaste todo lo que hay en existencia (' + c.stock + ').'), 'bad'); beep(false); return false; }
+  const add = Math.min(q, c.stock - ya);
+  if (line) line.q += add; else cart.push({ id: it.id, q: add, p: round2(c.precio) });
+  saveCart(); renderCart();
+  qsInfo('Agregado: ' + codTag(it) + '<b>' + esc(it.nom) + '</b> × ' + add + ' · quedan ' + (c.stock - ya - add) + ' en existencia', 'ok');
+  if (add < q) qsErr('Solo había ' + (c.stock - ya) + ' en existencia: se agregaron ' + add + '.');
+  beep(true);
+  return true;
 }
-$('qsCod').addEventListener('input', qsFind);
-$('qsCod').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); if (qsIt) { $('qsCant').focus(); $('qsCant').select(); } } });
-$('qsPre').addEventListener('input', () => { qsErr(qsIt && +$('qsPre').value < calc(qsIt).unit ? 'Ese precio está por debajo del costo real: venderías con pérdida.' : ''); });
-$('fQs').addEventListener('submit', e => {
-  e.preventDefault();
-  qsFind();
-  if (!qsIt) { $('qsCod').focus(); return; }
-  const err = vender(qsIt, Math.floor(num($('qsCant').value)), round2(num($('qsPre').value)));
-  if (err) { qsErr(err); $('qsCant').focus(); return; }
-  $('qsCod').value = ''; $('qsCant').value = 1; qsIt = null; qsFind(); $('qsCod').focus();
+function renderCart() {
+  const adm = me && me.rol === 'admin';
+  cart = cart.filter(l => allItems.has(l.id) && !allItems.get(l.id).borrado || !items.length);
+  if (!cart.length) {
+    $('cart').innerHTML = '<div class="empty cartempty">No hay artículos en esta venta todavía.</div>';
+    $('cartFoot').hidden = true; return;
+  }
+  let tot = 0, uds = 0;
+  const rows = cart.map((l, i) => {
+    const it = allItems.get(l.id); if (!it) return '';
+    const c = calc(it), over = l.q > c.stock, low = adm && l.p < c.unit;
+    tot += l.q * l.p; uds += l.q;
+    return `<tr class="${over ? 'bad' : ''}"><td>${codTag(it)}${esc(it.nom)}${over ? '<br><span class="tag">Solo hay ' + c.stock + '</span>' : ''}${low ? '<br><span class="tag">Por debajo del costo</span>' : ''}</td>
+      <td class="n"><input type="number" min="1" step="1" value="${l.q}" data-ci="${i}" data-cf="q" aria-label="Cantidad de ${esc(it.nom)}" inputmode="numeric"></td>
+      <td class="n"><input type="number" min="0" step="0.01" value="${l.p.toFixed(2)}" data-ci="${i}" data-cf="p" aria-label="Precio de ${esc(it.nom)}" inputmode="decimal"></td>
+      <td class="n"><b>${m(l.q * l.p)}</b></td><td class="n"><button type="button" class="sm ghost del" data-cx="${i}" aria-label="Quitar ${esc(it.nom)}">Quitar</button></td></tr>`;
+  }).join('');
+  if (!document.activeElement || !document.activeElement.dataset || document.activeElement.dataset.ci === undefined)
+    $('cart').innerHTML = `<div class="scroll"><table class="stack carttab"><thead><tr><th>Artículo</th><th class="n">Cantidad</th><th class="n">Precio</th><th class="n">Importe</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`;
+  $('cartN').textContent = pl(cart.length, 'artículo') + ' · ' + pl(uds, 'unidad', 'unidades');
+  $('cartTot').textContent = 'Total ' + m(tot);
+  $('cartFoot').hidden = false;
+  cartChange();
+}
+const cartTotal = () => round2(cart.reduce((a, l) => a + l.q * l.p, 0));
+function cartChange() {
+  const v = $('cartCash').value;
+  if (v === '') { $('cartChange').textContent = ''; return; }
+  const d = round2(num(v) - cartTotal());
+  $('cartChange').textContent = d >= 0 ? 'Cambio a devolver: ' + m(d) : 'Faltan ' + m(-d);
+  $('cartChange').style.color = d >= 0 ? 'var(--pr)' : 'var(--cr)';
+}
+$('cartCash').addEventListener('input', cartChange);
+$('cart').addEventListener('change', e => {
+  const i = e.target.dataset.ci; if (i === undefined || !cart[i]) return;
+  if (e.target.dataset.cf === 'q') cart[i].q = Math.max(1, Math.floor(num(e.target.value, 1)));
+  else cart[i].p = round2(num(e.target.value));
+  saveCart(); e.target.blur(); renderCart();
 });
+$('cart').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.dataset.ci !== undefined) { e.preventDefault(); e.target.blur(); $('qsCod').focus(); } });
+$('cart').addEventListener('focusout', e => { if (e.target.dataset.ci !== undefined) setTimeout(renderCart, 0); });
+$('cart').addEventListener('click', e => {
+  const i = e.target.dataset.cx; if (i === undefined) return;
+  cart.splice(+i, 1); saveCart(); renderCart(); $('qsCod').focus();
+});
+$('fAdd').addEventListener('submit', e => {
+  e.preventDefault();
+  if (addToCart($('qsCod').value, Math.max(1, Math.floor(num($('qsCant').value, 1))))) { $('qsCod').value = ''; $('qsCant').value = 1; }
+  else $('qsCod').select();
+  $('qsCod').focus();
+});
+$('cartX').onclick = async () => {
+  if (!cart.length || !(await ask('¿Cancelar esta venta?', 'Se quitan los artículos agregados. No se registra nada.', 'Cancelar venta'))) return;
+  cart = []; saveCart(); $('cartCash').value = ''; renderCart(); qsInfo(''); qsErr(''); $('qsCod').focus();
+};
+$('cartOk').onclick = async () => {
+  if (!cart.length) return;
+  const bad = cart.map(l => ({ l, it: allItems.get(l.id) })).find(({ l, it }) => !it || it.borrado || l.q > calc(it).stock);
+  if (bad) { qsErr(bad.it && !bad.it.borrado ? 'De «' + bad.it.nom + '» solo hay ' + calc(bad.it).stock + ' en existencia: corrige la cantidad.' : 'Uno de los artículos ya no existe: quítalo de la venta.'); return; }
+  const tot = cartTotal(), uds = cart.reduce((a, l) => a + l.q, 0);
+  const cash = $('cartCash').value === '' ? null : round2(num($('cartCash').value));
+  if (cash !== null && cash < tot && !(await ask('El efectivo no alcanza', 'Recibiste ' + m(cash) + ' y el total es ' + m(tot) + '. ¿Registrar la venta de todos modos?', 'Registrar'))) return;
+  if (!(await ask('¿Cobrar ' + m(tot) + '?', pl(cart.length, 'artículo') + ', ' + pl(uds, 'unidad', 'unidades') + '.' + (cash !== null && cash >= tot ? ' Cambio: ' + m(cash - tot) + '.' : '') + ' Se descuentan de la existencia.', 'Cobrar y registrar'))) return;
+  const b = writeBatch(db), ticket = doc(collection(db, 'ventas')).id.slice(0, 8);
+  const det = [];
+  cart.forEach(l => {
+    const it = allItems.get(l.id), c = calc(it);
+    b.set(doc(collection(db, 'ventas')), { item: it.id, itemNom: it.nom, cant: l.q, precio: l.p, costoUnit: round2(c.unit), fecha: today(), ticket, anulada: false, por: by(), creado: serverTimestamp() });
+    b.update(doc(db, 'items', it.id), { vendidos: increment(l.q), ...firma() });
+    det.push(l.q + ' × ' + (it.cod ? fc(it) + ' ' : '') + '«' + it.nom + '» a ' + m(l.p));
+  });
+  log(b, 'venta', 'Venta de ' + pl(cart.length, 'artículo') + ' (' + pl(uds, 'unidad', 'unidades') + ') por ' + m(tot) + ': ' + det.join('; '));
+  send(b);
+  toast('Venta registrada: ' + pl(uds, 'unidad', 'unidades') + ' · total ' + m(tot) + (cash !== null && cash >= tot ? ' · cambio ' + m(cash - tot) : ''));
+  cart = []; saveCart(); $('cartCash').value = ''; renderCart(); qsInfo(''); qsErr(''); $('qsCod').focus();
+};
+/* El lector de código de barras escribe el código y pulsa Enter. Si no hay ninguna casilla
+   activa en Salida, se toma igual: así funciona aunque el cursor no esté en «Código». */
+let scanBuf = '', scanT = 0;
+document.addEventListener('keydown', e => {
+  if ($('salida').hidden || $('scApp').hidden || $('dlg').open) return;
+  const t = e.target, tag = t && t.tagName;
+  if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.key === 'Enter') {
+    if (scanBuf) { e.preventDefault(); addToCart(scanBuf, 1); $('qsCod').focus(); }
+    scanBuf = ''; return;
+  }
+  if (e.key.length === 1) { clearTimeout(scanT); scanBuf += e.key; scanT = setTimeout(() => { scanBuf = ''; }, 400); }
+});
+/* Pitido corto al leer un código (como en las cajas) */
+let actx = null;
+function beep(ok) {
+  try {
+    actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+    const o = actx.createOscillator(), g = actx.createGain();
+    o.frequency.value = ok ? 1600 : 300; g.gain.value = 0.06;
+    o.connect(g); g.connect(actx.destination); o.start(); o.stop(actx.currentTime + (ok ? 0.08 : 0.25));
+  } catch (e) {}
+}
+
+/* ---------- Etiquetas con código de barras ---------- */
+const labSel = new Map(); // id → copias
+function renderLabList() {
+  if ($('pLab').hidden) return;
+  if (!items.length) { $('labList').innerHTML = '<div class="empty">No hay artículos.</div>'; return; }
+  const list = items.filter(it => it.cod).sort((a, b) => a.cod - b.cod);
+  $('labList').innerHTML = `<div class="scroll"><table class="stack"><thead><tr><th></th><th>Artículo</th><th class="n">Existencia</th><th class="n">Etiquetas</th><th>Vista previa</th></tr></thead><tbody>${list.map(it => {
+    const n = labSel.get(it.id) || 0;
+    return `<tr><td><input type="checkbox" data-lc="${esc(it.id)}" ${n ? 'checked' : ''} aria-label="Imprimir ${esc(it.nom)}"></td><td>${codTag(it)}${esc(it.nom)}</td><td class="n">${calc(it).stock}</td><td class="n"><input type="number" min="0" step="1" value="${n}" data-ln="${esc(it.id)}" inputmode="numeric" style="width:5.5em" aria-label="Etiquetas de ${esc(it.nom)}"></td><td><div class="bcprev">${barcodeSVG(fc(it))}</div></td></tr>`;
+  }).join('')}</tbody></table></div>`;
+  labCount();
+}
+function labCount() { let t = 0; labSel.forEach(n => { t += n; }); $('labN').textContent = t ? pl(t, 'etiqueta') : ''; $('labPrint').disabled = !t; }
+$('bLab').onclick = () => { const o = $('pLab').hidden; $('pLab').hidden = !o; $('bLab').setAttribute('aria-expanded', String(o)); if (o) renderLabList(); };
+$('labX').onclick = () => { $('pLab').hidden = true; $('bLab').setAttribute('aria-expanded', 'false'); };
+$('labList').addEventListener('change', e => {
+  const id = e.target.dataset.lc || e.target.dataset.ln; if (!id) return;
+  if (e.target.dataset.lc) labSel.set(id, e.target.checked ? Math.max(1, labSel.get(id) || 0) : 0);
+  else labSel.set(id, Math.max(0, Math.floor(num(e.target.value))));
+  renderLabList();
+});
+$('labAll').onclick = () => { items.filter(it => it.cod).forEach(it => labSel.set(it.id, Math.max(1, labSel.get(it.id) || 0))); renderLabList(); };
+$('labStock').onclick = () => { items.filter(it => it.cod).forEach(it => labSel.set(it.id, Math.max(0, calc(it).stock))); renderLabList(); };
+$('labPrint').onclick = () => {
+  const price = $('labPrice').checked, out = [];
+  items.filter(it => it.cod).sort((a, b) => a.cod - b.cod).forEach(it => {
+    const n = labSel.get(it.id) || 0; if (!n) return;
+    const one = `<div class="lab"><div class="lnm">${esc(it.nom)}</div>${barcodeSVG(fc(it))}<div class="lft"><span class="lcod">${fc(it)}</span>${price ? '<b>' + m(calc(it).precio) + '</b>' : ''}</div></div>`;
+    for (let i = 0; i < n; i++) out.push(one);
+  });
+  if (!out.length) return;
+  $('labels').className = 'size-' + $('labSize').value;
+  let ps = $('pageStyle'); if (!ps) { ps = document.createElement('style'); ps.id = 'pageStyle'; document.head.appendChild(ps); }
+  ps.textContent = $('labSize').value === 'termica' ? '@page{size:50mm 25mm;margin:0}' : '@page{margin:8mm}';
+  $('labels').innerHTML = out.join('');
+  document.body.classList.add('printlabels');
+  setTimeout(() => window.print(), 50);
+};
+addEventListener('afterprint', () => { document.body.classList.remove('printlabels'); const ps = $('pageStyle'); if (ps) ps.textContent = ''; });
 $('tVen').addEventListener('click', async e => {
   const rv = e.target.dataset.rv; if (!rv) return;
   const v = ventas.find(x => x.id === rv); if (!v || v.anulada || v.cerrada) return;
@@ -1001,6 +1136,8 @@ function route() {
     const a = document.querySelector('nav a[data-t="' + x + '"]');
     if (x === h) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
   });
+  // en la computadora, el cursor queda listo para el lector de código de barras
+  if (h === 'salida' && matchMedia('(pointer:fine)').matches) setTimeout(() => $('qsCod').focus(), 0);
 }
 addEventListener('hashchange', route);
 
