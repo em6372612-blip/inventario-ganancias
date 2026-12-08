@@ -5,7 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Inventario y Ganancias</title>
 <meta name="description" content="Control de inventario en tiempo real con cuentas de usuario: entrada de artículos, precio de venta según el porcentaje de ganancia, ventas, historial de quién hizo cada cambio e informe de ganancias.">
-<meta name="theme-color" content="#0b4f8a">
+<meta name="theme-color" content="#15181b">
+<script>try{document.documentElement.dataset.theme=localStorage.getItem('inventario-tema')||'dark'}catch(e){document.documentElement.dataset.theme='dark'}</script>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon-192.png" type="image/png">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
@@ -15,7 +16,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Literata:opsz,wght@7..72,400;7..72,600;7..72,700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="styles.css">
 </head>
 <body>
@@ -68,6 +69,7 @@
     <button class="sm" id="bEdit" type="button" aria-expanded="false" aria-controls="fBiz">Datos del negocio</button>
     <button class="sm" id="bBk" type="button" aria-expanded="false" aria-controls="pBk">Copias e informes</button>
     <button class="sm" id="bInstall" type="button" hidden>Instalar app</button>
+    <button class="sm theme" id="bTheme" type="button" title="Cambiar apariencia">Tema: oscuro</button>
     <button class="sm" id="bOut" type="button">Salir</button>
    </div>
   </div>

@@ -906,6 +906,19 @@ addEventListener('hashchange', route);
 /* Nombre del negocio en la pantalla de entrada (guardado de la última visita) */
 try { const n = localStorage.getItem('inventario-negocio'); if (n) $('aBiz').textContent = n; } catch (e) {}
 
+/* ---------- Apariencia: oscuro, claro o automático ---------- */
+const themes = ['dark', 'light', 'auto'], themeName = { dark: 'oscuro', light: 'claro', auto: 'automático' };
+function applyTheme(t) {
+  document.documentElement.dataset.theme = t;
+  $('bTheme').textContent = 'Tema: ' + themeName[t];
+  const bar = getComputedStyle(document.documentElement).getPropertyValue('--hd').trim();
+  document.querySelector('meta[name=theme-color]').setAttribute('content', bar || '#15181b');
+  try { localStorage.setItem('inventario-tema', t); } catch (e) {}
+}
+applyTheme(themes.includes(document.documentElement.dataset.theme) ? document.documentElement.dataset.theme : 'dark');
+$('bTheme').onclick = () => applyTheme(themes[(themes.indexOf(document.documentElement.dataset.theme) + 1) % themes.length]);
+matchMedia('(prefers-color-scheme: light)').addEventListener('change', () => applyTheme(document.documentElement.dataset.theme));
+
 /* ---------- Instalación y modo sin internet ---------- */
 let installEvt = null;
 addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; $('bInstall').hidden = false; });
