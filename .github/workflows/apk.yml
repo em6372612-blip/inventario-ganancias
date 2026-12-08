@@ -68,7 +68,12 @@ jobs:
           BUBBLEWRAP_KEYSTORE_PASSWORD: ${{ env.PASS }}
           BUBBLEWRAP_KEY_PASSWORD: ${{ env.PASS }}
         run: |
-          bubblewrap build --skipPwaValidation --manifest=./twa-manifest.json
+          chmod +x gradlew
+          ./gradlew assembleRelease --quiet --console=plain 2>&1 | grep -vE "^(w:|warning:|Note:)" | tail -40
+          BT="$ANDROID_HOME/build-tools/34.0.0"
+          "$BT/zipalign" -p -f 4 app/build/outputs/apk/release/app-release-unsigned.apk alineada.apk
+          "$BT/apksigner" sign --ks android.keystore --ks-key-alias android --ks-pass env:PASS --key-pass env:PASS --out app-release-signed.apk alineada.apk
+          "$BT/apksigner" verify app-release-signed.apk
           cp app-release-signed.apk ../inventario.apk
           keytool -list -v -keystore android.keystore -alias android -storepass "$PASS" | grep -E "SHA256:" | head -1 > ../huella.txt
           cat ../huella.txt
