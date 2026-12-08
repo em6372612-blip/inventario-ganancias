@@ -3,7 +3,8 @@ rules_version = '2';
 // Reglas de seguridad de Inventario y Ganancias.
 // - Nadie sin cuenta puede leer ni escribir.
 // - Una cuenta nueva queda "pendiente" hasta que el administrador la aprueba.
-// - El primer usuario que se registra queda como administrador.
+// - El primer usuario que se registra queda como administrador y dueño.
+// - Solo el dueño nombra o quita administradores; los demás administradores aprueban o bloquean usuarios comunes.
 // - Cada cambio debe llevar el usuario que lo hizo; el historial no se puede editar ni borrar.
 // - Artículos y ventas no se borran: se marcan como borrados o anulados, con quién lo hizo.
 // - Los cierres del día no se pueden editar ni borrar, y las ventas cerradas ya no se pueden anular.
@@ -17,6 +18,7 @@ service cloud.firestore {
     function activo() { return signed() && exists(mePath()) && get(mePath()).data.estado == 'activo'; }
     function admin() { return activo() && get(mePath()).data.rol == 'admin'; }
     function firma(d) { return d.modPor.uid == request.auth.uid && d.modPor.nombre is string && d.mod == request.time; }
+    function dueno() { return admin() && get(sistemaPath()).data.admin == request.auth.uid; }
     function onlyChanged(keys) { return request.resource.data.diff(resource.data).affectedKeys().hasOnly(keys); }
 
     match /config/sistema {
@@ -53,15 +55,18 @@ service cloud.firestore {
               && getAfter(sistemaPath()).data.admin == request.auth.uid)
         );
       allow update: if
-        // el administrador aprueba, bloquea o cambia el rol de otros
-        (admin() && uid != request.auth.uid && onlyChanged(['rol', 'estado'])
+        // el dueño aprueba, bloquea y nombra o quita administradores (a cualquiera menos a sí mismo)
+        (dueno() && uid != request.auth.uid && onlyChanged(['rol', 'estado'])
           && request.resource.data.rol in ['admin', 'usuario']
+          && request.resource.data.estado in ['activo', 'pendiente', 'bloqueado'])
+        // los demás administradores aprueban o bloquean solo a usuarios comunes, sin cambiar su rol
+        || (admin() && uid != request.auth.uid && resource.data.rol == 'usuario' && onlyChanged(['estado'])
           && request.resource.data.estado in ['activo', 'pendiente', 'bloqueado'])
         // cada quien puede corregir su nombre
         || (signed() && uid == request.auth.uid && onlyChanged(['nombre'])
           && request.resource.data.nombre is string
           && request.resource.data.nombre.size() > 0 && request.resource.data.nombre.size() <= 60);
-      allow delete: if admin() && uid != request.auth.uid;
+      allow delete: if uid != request.auth.uid && (dueno() || (admin() && resource.data.rol == 'usuario'));
     }
 
     function itemOk(d) {

@@ -1,5 +1,13 @@
 {
   "firestore": { "rules": "firestore.rules" },
+  "hosting": {
+    "public": ".",
+    "ignore": ["firebase.json", "firestore.rules", "README.md", "**/.*", "**/node_modules/**", "android/**", "*.png", "*.zip", "*.mp4"],
+    "headers": [
+      { "source": "sw.js", "headers": [{ "key": "Cache-Control", "value": "no-cache" }] },
+      { "source": "**/*.@(html|js|webmanifest)", "headers": [{ "key": "Cache-Control", "value": "no-cache" }] }
+    ]
+  },
   "emulators": {
     "auth": { "port": 9099, "host": "127.0.0.1" },
     "firestore": { "port": 8080, "host": "127.0.0.1" },

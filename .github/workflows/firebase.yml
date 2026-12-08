@@ -1,0 +1,40 @@
+name: Publicar en Firebase
+# Publica la app en https://inventario-ganancias.web.app y las reglas de seguridad.
+# Necesita el secreto FIREBASE_SERVICE_ACCOUNT (la clave privada de la cuenta de servicio, en JSON).
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  publicar:
+    runs-on: ubuntu-latest
+    env:
+      SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+    steps:
+      - name: Revisar la clave
+        id: k
+        run: |
+          if [ -z "$SA" ]; then echo "Falta el secreto FIREBASE_SERVICE_ACCOUNT: no se publica en Firebase." >> "$GITHUB_STEP_SUMMARY"; echo "ok=no" >> "$GITHUB_OUTPUT"; else echo "ok=si" >> "$GITHUB_OUTPUT"; fi
+      - uses: actions/checkout@v5
+        if: steps.k.outputs.ok == 'si'
+      - uses: actions/setup-node@v5
+        if: steps.k.outputs.ok == 'si'
+        with: { node-version: 20 }
+      - name: Publicar la app (Hosting)
+        if: steps.k.outputs.ok == 'si'
+        run: |
+          printf '%s' "$SA" > "$RUNNER_TEMP/sa.json"
+          export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/sa.json"
+          npx -y firebase-tools@14 deploy --only hosting --project inventario-ganancias --non-interactive
+          echo "App publicada en https://inventario-ganancias.web.app" >> "$GITHUB_STEP_SUMMARY"
+      - name: Publicar las reglas de seguridad
+        if: steps.k.outputs.ok == 'si'
+        run: |
+          export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/sa.json"
+          npx -y firebase-tools@14 deploy --only firestore:rules --project inventario-ganancias --non-interactive
+          echo "Reglas de seguridad publicadas" >> "$GITHUB_STEP_SUMMARY"
+      - name: Borrar la clave
+        if: always()
+        run: rm -f "$RUNNER_TEMP/sa.json"

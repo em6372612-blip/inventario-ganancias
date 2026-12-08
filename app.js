@@ -33,6 +33,7 @@ let allItems = new Map();       // todos, incluso borrados (para el historial de
 let ventas = [];
 let hist = [];
 let users = [];
+let ownerUid = null;              // dueño: el primer usuario; solo él nombra o quita administradores
 let cierres = [];
 let editId = null;
 let unsubs = [];
@@ -93,7 +94,10 @@ const configured = firebaseConfig && firebaseConfig.apiKey && !/PEGA|TU_/i.test(
 if (!configured) {
   show('scSetup');
 } else {
-  app = initializeApp(firebaseConfig);
+  // En Firebase Hosting (…web.app) el inicio de sesión con Google se hace desde la misma dirección: más fiable en móviles.
+  const cfg = { ...firebaseConfig };
+  if (/\.(web\.app|firebaseapp\.com)$/.test(location.hostname)) cfg.authDomain = location.hostname;
+  app = initializeApp(cfg);
   auth = getAuth(app);
   const emu = String(firebaseConfig.projectId).startsWith('demo-');
   db = initializeFirestore(app, emu ? {} : { localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }) });
@@ -260,6 +264,8 @@ function startApp() {
   const ok = () => { retries = 0; };
   const meta = (k, s) => { ok(); pend[k] = s.metadata.hasPendingWrites; fromCache = s.metadata.fromCache; syncUI(); };
 
+  unsubs.push(onSnapshot(doc(db, 'config', 'sistema'), s => { ownerUid = s.exists() ? s.data().admin : null; renderMe(); renderUsers(); }, onErr));
+
   unsubs.push(onSnapshot(doc(db, 'config', 'negocio'), s => {
     ok();
     neg = { nombre: '', prop: '', moneda: '$', min: 5, ...(s.exists() ? s.data(SNAP) : {}) };
@@ -315,7 +321,8 @@ addEventListener('offline', syncUI);
 
 function renderMe() {
   document.body.classList.toggle('isadmin', me.rol === 'admin');
-  $('who').textContent = me.nombre + (me.rol === 'admin' ? ' · administrador' : '');
+  $('who').textContent = me.nombre + (me.uid === ownerUid ? ' · dueño' : me.rol === 'admin' ? ' · administrador' : '');
+  document.body.classList.toggle('isowner', !!me.uid && me.uid === ownerUid);
   if (me.rol !== 'admin' && location.hash === '#usuarios') location.hash = 'entrada';
 }
 
@@ -729,12 +736,14 @@ function renderUsers() {
   const order = { pendiente: 0, activo: 1, bloqueado: 2 };
   const rows = users.slice().sort((a, b) => order[a.estado] - order[b.estado] || String(a.nombre).localeCompare(String(b.nombre))).map(u => {
     const self = u.uid === me.uid, id = esc(u.uid);
-    const acts = self ? '<span class="by">Tú</span>' : [
+    const owner = u.uid === ownerUid, iOwn = me.uid === ownerUid;
+    // el dueño no se toca; solo el dueño maneja a otros administradores y nombra o quita administradores
+    const acts = self ? '<span class="by">Tú</span>' : owner ? '<span class="by">Dueño</span>' : (!iOwn && u.rol === 'admin') ? '<span class="by">Solo el dueño</span>' : [
       u.estado !== 'activo' ? `<button class="sm" data-u="${id}" data-a="aprobar">${u.estado === 'pendiente' ? 'Aprobar' : 'Desbloquear'}</button>` : '',
       u.estado !== 'bloqueado' ? `<button class="sm del" data-u="${id}" data-a="bloquear">Bloquear</button>` : '',
-      u.estado === 'activo' ? (u.rol === 'admin' ? `<button class="sm ghost" data-u="${id}" data-a="noadmin">Quitar administrador</button>` : `<button class="sm ghost" data-u="${id}" data-a="admin">Hacer administrador</button>`) : ''
+      iOwn && u.estado === 'activo' ? (u.rol === 'admin' ? `<button class="sm ghost" data-u="${id}" data-a="noadmin">Quitar administrador</button>` : `<button class="sm ghost" data-u="${id}" data-a="admin">Hacer administrador</button>`) : ''
     ].join(' ');
-    return `<tr><td>${esc(u.nombre)}<br><span class="by">${esc(u.email)}</span></td><td>${u.rol === 'admin' ? 'Administrador' : 'Usuario'}</td><td>${esc(estados[u.estado] || u.estado)}</td><td>${esc(fdate(u.creado))}</td><td class="n">${acts}</td></tr>`;
+    return `<tr><td>${esc(u.nombre)}<br><span class="by">${esc(u.email)}</span></td><td>${u.uid === ownerUid ? 'Dueño · administrador' : u.rol === 'admin' ? 'Administrador' : 'Usuario'}</td><td>${esc(estados[u.estado] || u.estado)}</td><td>${esc(fdate(u.creado))}</td><td class="n">${acts}</td></tr>`;
   }).join('');
   $('uList').innerHTML = `<div class="scroll"><table class="stack"><thead><tr><th>Persona</th><th>Rol</th><th>Estado</th><th>Cuenta creada</th><th class="n"></th></tr></thead><tbody>${rows}</tbody></table></div>`;
 }
@@ -758,7 +767,7 @@ $('uList').addEventListener('click', async e => {
     noadmin: [{ rol: 'usuario' }, 'Quitó el rol de administrador a ' + u.nombre]
   }[a];
   if (a === 'bloquear' && !(await ask('¿Bloquear a ' + u.nombre + '?', 'No podrá ver ni registrar nada hasta que lo desbloquees. Su historial se conserva.', 'Bloquear'))) return;
-  if (a === 'admin' && !(await ask('¿Hacer administrador a ' + u.nombre + '?', 'Podrá aprobar y bloquear cuentas, cambiar los datos del negocio e importar datos.', 'Hacer administrador'))) return;
+  if (a === 'admin' && !(await ask('¿Hacer administrador a ' + u.nombre + '?', 'Podrá aprobar y bloquear usuarios, cambiar los datos del negocio e importar datos. Solo tú, como dueño, puedes nombrar o quitar administradores.', 'Hacer administrador'))) return;
   const b = writeBatch(db);
   b.update(doc(db, 'usuarios', uid), plan[0]);
   log(b, 'usuario', plan[1] + ' (' + u.email + ')');

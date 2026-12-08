@@ -186,3 +186,5 @@ input::placeholder{color:var(--mut);opacity:.7}
 .invite li{margin:4px 0}
 .btnlink{display:inline-flex;align-items:center;min-height:44px;padding:10px 18px;border-radius:8px;border:1px solid var(--pr);color:var(--pr);font-weight:600;text-decoration:none}
 .btnlink:hover{background:var(--prs)}
+
+body:not(.isowner) .owneronly{display:none}
