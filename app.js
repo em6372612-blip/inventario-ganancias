@@ -738,6 +738,16 @@ function renderUsers() {
   }).join('');
   $('uList').innerHTML = `<div class="scroll"><table class="stack"><thead><tr><th>Persona</th><th>Rol</th><th>Estado</th><th>Cuenta creada</th><th class="n"></th></tr></thead><tbody>${rows}</tbody></table></div>`;
 }
+const appUrl = location.origin + location.pathname;
+$('invUrl').textContent = appUrl;
+const invText = () => 'Te invito a usar el inventario de ' + (neg.nombre || 'nuestro negocio') + '. Entra aquí, crea tu cuenta y te apruebo: ' + appUrl;
+$('bInvWa').href = 'https://wa.me/?text=' + encodeURIComponent('Te invito a usar el inventario. Entra aquí, crea tu cuenta y te apruebo: ' + appUrl);
+$('bInvWa').addEventListener('click', () => { $('bInvWa').href = 'https://wa.me/?text=' + encodeURIComponent(invText()); });
+$('bInvCopy').onclick = async () => {
+  try { await navigator.clipboard.writeText(invText()); $('bInvCopy').textContent = 'Copiado ✓'; }
+  catch (e) { $('bInvCopy').textContent = 'No se pudo copiar'; }
+  setTimeout(() => { $('bInvCopy').textContent = 'Copiar enlace'; }, 2000);
+};
 $('uList').addEventListener('click', async e => {
   const uid = e.target.dataset.u, a = e.target.dataset.a; if (!uid || !a) return;
   const u = users.find(x => x.uid === uid); if (!u) return;
