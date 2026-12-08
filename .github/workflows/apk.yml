@@ -46,7 +46,7 @@ jobs:
           SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
         run: |
           if [ -z "$SA" ]; then echo "Falta el secreto FIREBASE_SERVICE_ACCOUNT"; exit 1; fi
-          PASS=$(printf '%s' "$SA" | sha256sum | cut -c1-32)
+          export PASS=$(printf '%s' "$SA" | sha256sum | cut -c1-32)
           echo "::add-mask::$PASS"
           echo "PASS=$PASS" >> "$GITHUB_ENV"
           if [ -f firma.enc ]; then
