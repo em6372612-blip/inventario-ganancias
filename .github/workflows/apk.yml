@@ -39,19 +39,23 @@ jobs:
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
 
       - name: Llave de firma
+        # La llave se guarda cifrada en android/firma.enc; la contraseña sale del secreto de Firebase,
+        # así que solo este repositorio puede usarla y las actualizaciones se instalan encima de la anterior.
         working-directory: android
         env:
-          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
         run: |
-          if [ -n "$KEYSTORE_B64" ]; then
-            echo "$KEYSTORE_B64" | base64 -d > android.keystore
-            echo "PASS=$KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
+          if [ -z "$SA" ]; then echo "Falta el secreto FIREBASE_SERVICE_ACCOUNT"; exit 1; fi
+          PASS=$(printf '%s' "$SA" | sha256sum | cut -c1-32)
+          echo "::add-mask::$PASS"
+          echo "PASS=$PASS" >> "$GITHUB_ENV"
+          if [ -f firma.enc ]; then
+            openssl enc -d -aes-256-cbc -pbkdf2 -pass env:PASS -in firma.enc -out android.keystore
           else
-            echo "No hay llave guardada en Secrets: se crea una nueva para esta compilación."
-            keytool -genkeypair -v -keystore android.keystore -alias android -keyalg RSA -keysize 2048 -validity 10000 \
-              -storepass inventario123 -keypass inventario123 -dname "CN=Inventario y Ganancias, O=Inventario, C=DO"
-            echo "PASS=inventario123" >> "$GITHUB_ENV"
+            echo "Se crea la llave de firma (solo la primera vez)."
+            keytool -genkeypair -keystore android.keystore -alias android -keyalg RSA -keysize 2048 -validity 10000 \
+              -storepass "$PASS" -keypass "$PASS" -dname "CN=Inventario y Ganancias, O=Inventario"
+            openssl enc -aes-256-cbc -pbkdf2 -salt -pass env:PASS -in android.keystore -out firma.enc
           fi
 
       - name: Generar proyecto Android
@@ -68,6 +72,24 @@ jobs:
           cp app-release-signed.apk ../inventario.apk
           keytool -list -v -keystore android.keystore -alias android -storepass "$PASS" | grep -E "SHA256:" | head -1 > ../huella.txt
           cat ../huella.txt
+
+      - name: Enlace entre la app y la web (quita la barra de dirección)
+        run: |
+          FP=$(sed 's/.*SHA256: *//' huella.txt | tr -d ' \r\n')
+          mkdir -p .well-known
+          printf '[{"relation":["delegate_permission/common.handle_all_urls"],"target":{"namespace":"android_app","package_name":"%s","sha256_cert_fingerprints":["%s"]}}]\n' \
+            "$(node -p "require('./android/twa-manifest.json').packageId")" "$FP" > .well-known/assetlinks.json
+          cat .well-known/assetlinks.json
+          export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/sa.json"
+          printf '%s' "$SA" > "$GOOGLE_APPLICATION_CREDENTIALS"
+          npx -y firebase-tools@14 deploy --only hosting --project inventario-ganancias --non-interactive
+          rm -f "$GOOGLE_APPLICATION_CREDENTIALS"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898733+github-actions[bot]@users.noreply.github.com"
+          git add android/firma.enc .well-known/assetlinks.json
+          git diff --cached --quiet || (git commit -m "Llave de firma cifrada y enlace con la app Android" && git push)
+        env:
+          SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
 
       - name: Publicar en Releases
         uses: softprops/action-gh-release@v2
