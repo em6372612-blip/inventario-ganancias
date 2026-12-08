@@ -17,7 +17,8 @@
       "*.png",
       "*.zip",
       "*.mp4",
-      "huella.txt"
+      "huella.txt",
+      "*.apk"
     ],
     "headers": [
       {
