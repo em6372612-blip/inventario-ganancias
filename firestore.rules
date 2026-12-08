@@ -69,6 +69,28 @@ service cloud.firestore {
       allow delete: if uid != request.auth.uid && (dueno() || (admin() && resource.data.rol == 'usuario'));
     }
 
+    function contadorPath() { return /databases/$(database)/documents/config/contador; }
+
+    // Contador de códigos de artículo: solo puede subir.
+    match /config/contador {
+      allow read: if activo();
+      allow create: if activo() && request.resource.data.keys().hasOnly(['ultimo'])
+        && request.resource.data.ultimo is int && request.resource.data.ultimo >= 1;
+      allow update: if activo() && request.resource.data.keys().hasOnly(['ultimo'])
+        && request.resource.data.ultimo is int && request.resource.data.ultimo > resource.data.ultimo;
+      allow delete: if false;
+    }
+
+    // El código de un artículo se asigna una sola vez, junto con el contador y dentro del rango
+    // que el contador avanzó en esa misma operación: así nunca se repite. Después no cambia.
+    function codAsignado() {
+      return resource.data.get('cod', null) == null
+        && onlyChanged(['cod'])
+        && request.resource.data.cod is int
+        && request.resource.data.cod <= getAfter(contadorPath()).data.ultimo
+        && (!exists(contadorPath()) || request.resource.data.cod > get(contadorPath()).data.ultimo);
+    }
+
     function itemOk(d) {
       return d.nom is string && d.nom.size() > 0 && d.nom.size() <= 80
         && d.cant is int && d.cant >= 1
@@ -84,13 +106,17 @@ service cloud.firestore {
     match /items/{id} {
       allow read: if activo();
       allow create: if activo() && itemOk(request.resource.data)
+        && request.resource.data.get('cod', null) == null
         && request.resource.data.borrado == false
         && request.resource.data.creadoPor.uid == request.auth.uid
         && request.resource.data.creado == request.time;
-      allow update: if activo() && itemOk(request.resource.data)
-        && request.resource.data.creadoPor == resource.data.creadoPor
-        && request.resource.data.creado == resource.data.creado
-        && resource.data.borrado == false;
+      allow update: if activo() && resource.data.borrado == false && (
+        (itemOk(request.resource.data)
+          && request.resource.data.creadoPor == resource.data.creadoPor
+          && request.resource.data.creado == resource.data.creado
+          && request.resource.data.get('cod', null) == resource.data.get('cod', null))
+        || codAsignado()
+      );
       allow delete: if false;
     }
 

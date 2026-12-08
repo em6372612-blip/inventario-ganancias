@@ -8,7 +8,7 @@ import {
 } from './vendor/firebase-auth.js';
 import {
   initializeFirestore, connectFirestoreEmulator, persistentLocalCache, persistentMultipleTabManager,
-  doc, collection, getDoc, onSnapshot, writeBatch, serverTimestamp, increment, query, orderBy, limit
+  doc, collection, getDoc, onSnapshot, writeBatch, runTransaction, serverTimestamp, increment, query, orderBy, limit
 } from './vendor/firebase-firestore.js';
 import { firebaseConfig } from './firebase-config.js';
 
@@ -19,6 +19,9 @@ const today = () => { const d = new Date(); return d.getFullYear() + '-' + Strin
 const num = (v, min = 0) => { const n = Number(v); return Number.isFinite(n) ? Math.max(min, n) : min; };
 const round2 = n => Math.round(n * 100) / 100;
 const SNAP = { serverTimestamps: 'estimate' };
+/* Código del artículo: 1 → «001» */
+const fc = it => it && it.cod ? String(it.cod).padStart(3, '0') : '';
+const codTag = it => it && it.cod ? '<span class="cod">' + fc(it) + '</span> ' : '<span class="cod nocod" title="El código se asigna al conectarse">…</span> ';
 const fdate = ts => { const d = ts && ts.toDate ? ts.toDate() : null; return d ? d.toLocaleString('es', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : ''; };
 
 /* ---------- Pantallas ---------- */
@@ -281,6 +284,7 @@ function startApp() {
       .sort((a, b) => ((b.creado && b.creado.toMillis()) || 0) - ((a.creado && a.creado.toMillis()) || 0));
     if (editId && !allItems.get(editId)) resetForm();
     render();
+    if (!s.metadata.fromCache) asignarCodigos();
   }, onErr));
 
   unsubs.push(onSnapshot(collection(db, 'ventas'), opts, s => {
@@ -307,6 +311,35 @@ function startApp() {
     renderUsers(); renderHistPeople();
   }, onErr));
 }
+/* Da su código (1, 2, 3…) a los artículos que aún no lo tienen, en el orden en que entraron.
+   Usa un contador en el servidor dentro de una transacción, así dos personas nunca reciben el mismo código.
+   Si se agregó un artículo sin internet, recibe su código al volver la conexión. */
+let asignando = false;
+async function asignarCodigos() {
+  if (asignando || !me || me.estado !== 'activo' || !navigator.onLine) return;
+  const sin = items.filter(it => !it.cod)
+    .sort((a, b) => ((a.creado && a.creado.toMillis()) || 0) - ((b.creado && b.creado.toMillis()) || 0)).slice(0, 200);
+  if (!sin.length) return;
+  asignando = true;
+  try {
+    await runTransaction(db, async tx => {
+      const cref = doc(db, 'config', 'contador');
+      const refs = sin.map(it => doc(db, 'items', it.id));
+      const cs = await tx.get(cref);
+      const snaps = await Promise.all(refs.map(r => tx.get(r)));
+      let n = cs.exists() ? cs.data().ultimo : 0;
+      const start = n;
+      snaps.forEach((sn, i) => {
+        const d = sn.exists() ? sn.data() : null;
+        if (d && !d.cod && !d.borrado) { n++; tx.update(refs[i], { cod: n }); }
+      });
+      if (n > start) tx.set(cref, { ultimo: n });
+    });
+  } catch (e) { console.warn('No se pudieron asignar los códigos todavía', e); }
+  finally { asignando = false; }
+}
+addEventListener('online', () => setTimeout(asignarCodigos, 1500));
+
 function syncUI() {
   const el = $('sync'), anyPend = pend.items || pend.ventas || pend.hist;
   const off = !navigator.onLine;
@@ -332,6 +365,7 @@ const fv = () => ({
   cant: Math.floor(num($('iCant').value)),
   costo: round2(num($('iCosto').value)),
   tr: round2(num($('iTr').value)),
+  margen: round2(num($('iMargen').value)),
   fecha: $('iFecha').value || today()
 });
 function live() {
@@ -339,8 +373,11 @@ function live() {
   $('rCalc').textContent = v.cant + ' × ' + m(v.costo);
   $('rCompra').textContent = m(compra); $('rTot').textContent = m(compra);
   $('rTr').textContent = m(v.tr); $('rAll').textContent = m(total); $('rUnit').textContent = m(unit);
+  const precio = unit * (1 + v.margen / 100);
+  $('rPrecio').textContent = m(precio); $('rGu').textContent = m(precio - unit);
+  $('rMg').textContent = nf.format(v.margen) + '%';
 }
-['iCant', 'iCosto', 'iTr'].forEach(i => $(i).addEventListener('input', live));
+['iCant', 'iCosto', 'iTr', 'iMargen'].forEach(i => $(i).addEventListener('input', live));
 function inErr(t) { $('inErr').textContent = t || ''; $('inErr').hidden = !t; }
 function resetForm() {
   $('fIn').reset(); $('iTr').value = 0; $('iFecha').value = today();
@@ -357,6 +394,7 @@ $('fIn').addEventListener('submit', e => {
   if (!v.nom) { inErr('Escribe el nombre del artículo.'); $('iNom').focus(); return; }
   if (v.cant < 1) { inErr('La cantidad debe ser 1 o más.'); $('iCant').focus(); return; }
   if ($('iCosto').value === '') { inErr('Escribe el costo por unidad.'); $('iCosto').focus(); return; }
+  if ($('iMargen').value === '') { inErr('Escribe el porcentaje de ganancia que esperas de este artículo.'); $('iMargen').focus(); return; }
   const b = writeBatch(db);
   if (editId) {
     const it = allItems.get(editId);
@@ -368,20 +406,21 @@ $('fIn').addEventListener('submit', e => {
     if (v.costo !== it.costo) ch.push('costo ' + m(it.costo) + ' → ' + m(v.costo));
     if (v.tr !== it.tr) ch.push('transporte ' + m(it.tr) + ' → ' + m(v.tr));
     if (v.fecha !== it.fecha) ch.push('fecha ' + it.fecha + ' → ' + v.fecha);
+    if (v.margen !== it.margen) ch.push('ganancia ' + nf.format(it.margen) + '% → ' + nf.format(v.margen) + '%');
     if (!ch.length) { resetForm(); return; }
     b.update(doc(db, 'items', editId), { ...v, ...firma() });
-    log(b, 'edicion', 'Editó «' + v.nom + '»: ' + ch.join(', '));
+    log(b, 'edicion', 'Editó ' + (it.cod ? fc(it) + ' ' : '') + '«' + v.nom + '»: ' + ch.join(', '));
     toast('Cambios guardados');
   } else {
-    b.set(doc(collection(db, 'items')), { ...v, margen: 30, vendidos: 0, borrado: false, creadoPor: by(), creado: serverTimestamp(), ...firma() });
-    log(b, 'entrada', 'Agregó «' + v.nom + '»: ' + v.cant + ' × ' + m(v.costo) + ' + transporte ' + m(v.tr) + ' = ' + m(v.cant * v.costo + v.tr));
-    toast('Artículo agregado');
+    b.set(doc(collection(db, 'items')), { ...v, vendidos: 0, borrado: false, creadoPor: by(), creado: serverTimestamp(), ...firma() });
+    log(b, 'entrada', 'Agregó «' + v.nom + '»: ' + v.cant + ' × ' + m(v.costo) + ' + transporte ' + m(v.tr) + ' = ' + m(v.cant * v.costo + v.tr) + ', ganancia esperada ' + nf.format(v.margen) + '%');
+    toast('Artículo agregado: su código aparece en la tabla');
   }
   send(b);
   resetForm();
 });
 
-const match = (it, q) => !q || it.nom.toLowerCase().includes(q.toLowerCase().trim());
+const match = (it, q) => { q = (q || '').toLowerCase().trim(); if (!q) return true; if (/^\d+$/.test(q) && it.cod === +q) return true; return it.nom.toLowerCase().includes(q); };
 
 function renderIn() {
   if (!items.length) { $('tIn').innerHTML = '<div class="empty">Aún no hay artículos. Agrega el primero con el formulario.</div>'; return; }
@@ -392,7 +431,7 @@ function renderIn() {
     const c = calc(it); T.compra += c.compra; T.tr += +it.tr || 0; T.total += c.total; T.cant += it.cant; T.vend += c.vend;
     const who = it.creadoPor ? 'Registró ' + it.creadoPor.nombre : '';
     const mod = it.modPor && it.creadoPor && it.modPor.uid !== it.creadoPor.uid ? ' · último cambio ' + it.modPor.nombre : '';
-    return `<tr><td>${esc(it.nom)}<br><span class="by">${esc(it.fecha)} · ${esc(who + mod)}</span></td><td class="n">${it.cant}</td><td class="n">${c.vend}</td><td class="n"><span class="stk${c.stock <= (+neg.min || 0) ? ' low' : ''}">${c.stock}</span>${stTag(c.stock)}</td><td class="n">${m(it.costo)}</td><td class="n">${m(c.compra)}</td><td class="n">${m(it.tr)}</td><td class="n">${m(c.unit)}</td><td class="n"><button class="sm ghost" data-ed="${esc(it.id)}">Editar</button> <button class="sm del" data-rm="${esc(it.id)}">Borrar</button></td></tr>`;
+    return `<tr><td>${codTag(it)}${esc(it.nom)}<br><span class="by">${esc(it.fecha)} · ${esc(who + mod)}</span></td><td class="n">${it.cant}</td><td class="n">${c.vend}</td><td class="n"><span class="stk${c.stock <= (+neg.min || 0) ? ' low' : ''}">${c.stock}</span>${stTag(c.stock)}</td><td class="n">${m(it.costo)}</td><td class="n">${m(c.compra)}</td><td class="n">${m(it.tr)}</td><td class="n">${m(c.unit)}</td><td class="n"><button class="sm ghost" data-ed="${esc(it.id)}">Editar</button> <button class="sm del" data-rm="${esc(it.id)}">Borrar</button></td></tr>`;
   }).join('');
   $('tIn').innerHTML = `<div class="scroll"><table class="stack"><thead><tr><th>Artículo</th><th class="n">Comprados</th><th class="n">Vendidos</th><th class="n">Existencia</th><th class="n">Costo unidad</th><th class="n">Total gastado</th><th class="n">Transporte</th><th class="n">Costo real unidad</th><th class="n"></th></tr></thead><tbody>${rows}</tbody><tfoot><tr><td>Totales${q ? ' (filtrados)' : ''}</td><td class="n">${T.cant}</td><td class="n">${T.vend}</td><td class="n">${T.cant - T.vend}</td><td></td><td class="n">${m(T.compra)}</td><td class="n">${m(T.tr)}</td><td class="n">${m(T.total)}</td><td></td></tr></tfoot></table></div>`;
 }
@@ -402,8 +441,8 @@ $('tIn').addEventListener('click', async e => {
   if (ed) {
     const it = allItems.get(ed); if (!it) return;
     editId = ed; inErr('');
-    $('iNom').value = it.nom; $('iCant').value = it.cant; $('iCosto').value = it.costo; $('iTr').value = it.tr; $('iFecha').value = it.fecha;
-    $('fTitle').textContent = 'Editando: ' + it.nom;
+    $('iNom').value = it.nom; $('iCant').value = it.cant; $('iCosto').value = it.costo; $('iTr').value = it.tr; $('iFecha').value = it.fecha; $('iMargen').value = it.margen;
+    $('fTitle').textContent = 'Editando: ' + (it.cod ? fc(it) + ' · ' : '') + it.nom;
     $('bSave').textContent = 'Guardar cambios';
     $('bCancel').hidden = false;
     live();
@@ -425,6 +464,7 @@ $('tIn').addEventListener('click', async e => {
 
 /* ---------- Salida ---------- */
 function renderOut() {
+  if ($('qsCod')) { const keep = qsIt; qsFind(); if (keep && qsIt === null) qsErr(''); }
   const q = $('qOut').value, list = items.filter(it => match(it, q));
   const focusId = document.activeElement && document.activeElement.closest && document.activeElement.closest('.card') ? document.activeElement.closest('.card').dataset.id : null;
   if (!focusId) {
@@ -459,7 +499,7 @@ function renderOut() {
 const metaHTML = (it, c) => `Costo real ${m(c.unit)} por unidad · existencia ${c.stock} de ${it.cant}${stTag(c.stock)}`;
 function cardHTML(it) {
   const c = calc(it), id = esc(it.id);
-  return `<div class="card" data-id="${id}"><h3>${esc(it.nom)}</h3><div class="meta">${metaHTML(it, c)}</div>
+  return `<div class="card" data-id="${id}"><h3>${codTag(it)}${esc(it.nom)}</h3><div class="meta">${metaHTML(it, c)}</div>
   <label for="mg-${id}">Porcentaje de ganancia</label>
   <div class="mg"><input type="range" min="0" max="200" step="1" value="${Math.min(200, +it.margen || 0)}" data-mr aria-label="Porcentaje de ganancia"><input type="number" id="mg-${id}" min="0" step="0.5" value="${+it.margen || 0}" data-mn inputmode="decimal"></div>
   <div class="price"><span>Precio de venta<br><small style="color:var(--mut)" data-gu>Ganas ${m(c.gu)} por unidad</small></span><b data-p>${m(c.precio)}</b></div>
@@ -503,22 +543,60 @@ $('cards').addEventListener('change', e => {
   const card = e.target.closest('.card'); if (!card) return;
   if (e.target.matches('[data-mr],[data-mn]')) saveMargin(card, e.target.value);
 });
-$('cards').addEventListener('click', e => {
-  if (!e.target.matches('[data-sell]')) return;
-  const card = e.target.closest('.card'), it = allItems.get(card.dataset.id); if (!it) return;
+/* Registra una venta: descuenta la existencia y anota quién la hizo. Devuelve un error o nada. */
+function vender(it, q, p) {
   const c = calc(it);
-  const q = Math.floor(num(card.querySelector('[data-sc]').value));
-  const p = round2(num(card.querySelector('[data-sp]').value));
-  if (q < 1) { cardWarn(card, 'La cantidad vendida debe ser 1 o más.'); return; }
-  if (q > c.stock) { cardWarn(card, 'Solo quedan ' + c.stock + ' en existencia.'); card.querySelector('[data-sc]').value = c.stock; return; }
+  if (q < 1) return 'La cantidad vendida debe ser 1 o más.';
+  if (c.stock < 1) return '«' + it.nom + '» está agotado.';
+  if (q > c.stock) return 'Solo quedan ' + c.stock + ' en existencia de «' + it.nom + '».';
   const b = writeBatch(db);
   b.set(doc(collection(db, 'ventas')), { item: it.id, itemNom: it.nom, cant: q, precio: p, costoUnit: round2(c.unit), fecha: today(), anulada: false, por: by(), creado: serverTimestamp() });
   b.update(doc(db, 'items', it.id), { vendidos: increment(q), ...firma() });
-  log(b, 'venta', 'Vendió ' + q + ' × «' + it.nom + '» a ' + m(p) + ' = ' + m(q * p) + ' (ganancia ' + m((p - c.unit) * q) + ')');
+  log(b, 'venta', 'Vendió ' + q + ' × ' + (it.cod ? fc(it) + ' ' : '') + '«' + it.nom + '» a ' + m(p) + ' = ' + m(q * p) + ' (ganancia ' + m((p - c.unit) * q) + ')');
   send(b);
-  e.target.blur();
   const left = c.stock - q;
   toast('Venta registrada: ' + q + ' × ' + it.nom + ' · ' + (left > 0 ? 'quedan ' + left + ' en existencia' : 'se agotó'));
+  return '';
+}
+$('cards').addEventListener('click', e => {
+  if (!e.target.matches('[data-sell]')) return;
+  const card = e.target.closest('.card'), it = allItems.get(card.dataset.id); if (!it) return;
+  const q = Math.floor(num(card.querySelector('[data-sc]').value));
+  const p = round2(num(card.querySelector('[data-sp]').value));
+  const err = vender(it, q, p);
+  if (err) { cardWarn(card, err); if (q > calc(it).stock) card.querySelector('[data-sc]').value = Math.max(1, calc(it).stock); return; }
+  e.target.blur();
+});
+
+/* Venta rápida: se escribe el código, aparece el artículo y se pone la cantidad */
+let qsIt = null;
+const qsErr = t => { $('qsErr').textContent = t || ''; $('qsErr').hidden = !t; };
+function qsFind() {
+  const raw = $('qsCod').value.trim();
+  const prev = qsIt;
+  qsIt = /^\d+$/.test(raw) ? items.find(it => it.cod === +raw) || null : null;
+  qsErr('');
+  if (!raw) { $('qsInfo').innerHTML = 'Escribe el código del artículo (por ejemplo 1 o 001).'; $('qsInfo').className = 'qsinfo'; }
+  else if (!qsIt) { $('qsInfo').innerHTML = 'No hay ningún artículo con el código <b>' + esc(raw) + '</b>.'; $('qsInfo').className = 'qsinfo bad'; }
+  else {
+    const c = calc(qsIt);
+    $('qsInfo').innerHTML = codTag(qsIt) + '<b>' + esc(qsIt.nom) + '</b> · existencia ' + c.stock + stTag(c.stock) + ' · precio ' + m(c.precio);
+    $('qsInfo').className = 'qsinfo ok';
+    if (qsIt !== prev) $('qsPre').value = c.precio.toFixed(2);
+  }
+  if (!qsIt) $('qsPre').value = '';
+  $('qsBtn').disabled = !qsIt;
+}
+$('qsCod').addEventListener('input', qsFind);
+$('qsCod').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); if (qsIt) { $('qsCant').focus(); $('qsCant').select(); } } });
+$('qsPre').addEventListener('input', () => { qsErr(qsIt && +$('qsPre').value < calc(qsIt).unit ? 'Ese precio está por debajo del costo real: venderías con pérdida.' : ''); });
+$('fQs').addEventListener('submit', e => {
+  e.preventDefault();
+  qsFind();
+  if (!qsIt) { $('qsCod').focus(); return; }
+  const err = vender(qsIt, Math.floor(num($('qsCant').value)), round2(num($('qsPre').value)));
+  if (err) { qsErr(err); $('qsCant').focus(); return; }
+  $('qsCod').value = ''; $('qsCant').value = 1; qsIt = null; qsFind(); $('qsCod').focus();
 });
 $('tVen').addEventListener('click', async e => {
   const rv = e.target.dataset.rv; if (!rv) return;
@@ -566,7 +644,7 @@ function renderRep() {
   $('gLead').textContent = '«' + top.it.nom + '» es el que más deja (' + m(top.c.esperada) + ' si se vende todo el lote). De lo vendido hasta hoy ya se ganaron ' + m(t.real) + ' sobre ' + m(t.ing) + ' de ingresos.';
   const max = Math.max(...list.map(x => Math.max(x.c.esperada, x.c.real, 0)), 1);
   $('bars').innerHTML = list.map(({ it, c }) => `<div class="bar"><span>${esc(it.nom)}</span><div class="tr"><i style="width:${Math.max(0, c.esperada) / max * 100}%"></i><i class="r" style="width:${Math.max(0, c.real) / max * 100}%"></i></div><span class="v">${m(c.esperada)}</span></div>`).join('');
-  const rows = list.map(({ it, c }) => `<tr><td>${esc(it.nom)}</td><td class="n">${it.cant}</td><td class="n">${m(c.compra)}</td><td class="n">${m(it.tr)}</td><td class="n">${m(c.unit)}</td><td class="n">${nf.format(+it.margen || 0)}%</td><td class="n">${m(c.precio)}</td><td class="n">${m(c.gu)}</td><td class="n pos">${m(c.esperada)}</td><td class="n">${c.vend}</td><td class="n ${c.real < 0 ? 'neg' : 'pos'}">${m(c.real)}</td></tr>`).join('');
+  const rows = list.map(({ it, c }) => `<tr><td>${codTag(it)}${esc(it.nom)}</td><td class="n">${it.cant}</td><td class="n">${m(c.compra)}</td><td class="n">${m(it.tr)}</td><td class="n">${m(c.unit)}</td><td class="n">${nf.format(+it.margen || 0)}%</td><td class="n">${m(c.precio)}</td><td class="n">${m(c.gu)}</td><td class="n pos">${m(c.esperada)}</td><td class="n">${c.vend}</td><td class="n ${c.real < 0 ? 'neg' : 'pos'}">${m(c.real)}</td></tr>`).join('');
   $('tRep').innerHTML = `<table class="stack"><thead><tr><th>Artículo</th><th class="n">Cant.</th><th class="n">Compra</th><th class="n">Transporte</th><th class="n">Costo unidad</th><th class="n">Margen</th><th class="n">Precio venta</th><th class="n">Ganancia unidad</th><th class="n">Ganancia esperada</th><th class="n">Vendidos</th><th class="n">Ganancia realizada</th></tr></thead><tbody>${rows}</tbody><tfoot><tr><td>Total</td><td></td><td class="n">${m(t.compra)}</td><td class="n">${m(t.tr)}</td><td></td><td></td><td></td><td></td><td class="n">${m(t.esp)}</td><td></td><td class="n">${m(t.real)}</td></tr></tfoot></table>`;
 
   const per = new Map();

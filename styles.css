@@ -188,3 +188,18 @@ input::placeholder{color:var(--mut);opacity:.7}
 .btnlink:hover{background:var(--prs)}
 
 body:not(.isowner) .owneronly{display:none}
+
+/* Códigos de artículo y venta rápida */
+.cod{display:inline-block;font:700 13px/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;padding:0 7px;border-radius:6px;background:var(--prs);color:var(--pr);margin-right:4px;vertical-align:1px;letter-spacing:.5px}
+.cod.nocod{color:var(--mut);background:transparent;border:1px dashed var(--line)}
+.codnote{align-self:end;margin:0 0 10px}
+.qs{margin-bottom:8px;border-color:var(--pr)}
+.qs h3{margin-top:0}
+.qsrow{display:grid;grid-template-columns:minmax(7em,.8fr) minmax(8em,1fr) minmax(9em,1fr) auto;gap:14px;align-items:end}
+.qsrow label{margin:0}
+.qsrow button{min-height:44px}
+#qsCod{font:700 22px/1.2 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;letter-spacing:1px}
+.qsinfo{margin-top:12px;color:var(--mut)}
+.qsinfo.ok{color:var(--ink)}
+.qsinfo.bad{color:var(--cr)}
+@media(max-width:600px){.qsrow{grid-template-columns:1fr 1fr}.qsrow label:first-child{grid-column:1/-1}.qsrow button{grid-column:1/-1}}

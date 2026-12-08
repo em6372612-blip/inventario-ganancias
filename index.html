@@ -147,6 +147,10 @@
      <label>Transporte del lote (<span class="cur">$</span>)<input id="iTr" type="number" min="0" step="0.01" value="0" inputmode="decimal"></label>
      <label>Fecha de compra<input id="iFecha" type="date"></label>
     </div>
+    <div class="row">
+     <label>Ganancia esperada (%)<input id="iMargen" type="number" min="0" step="0.5" required inputmode="decimal" placeholder="Ej. 30"></label>
+     <p class="by codnote">Al guardar, el artículo recibe un <b>código</b> (001, 002, 003…) para buscarlo rápido en Salida.</p>
+    </div>
     <div class="warn" id="inErr" role="alert" hidden></div>
     <div class="acts"><button type="submit" id="bSave">Agregar al inventario</button><button type="button" class="ghost" id="bCancel" hidden>Cancelar edición</button></div>
    </form>
@@ -158,17 +162,30 @@
      <li><span>Transporte</span><b id="rTr">$0,00</b></li>
      <li><span>Costo total con transporte</span><b id="rAll">$0,00</b></li>
      <li><span>Costo real por unidad</span><b id="rUnit">$0,00</b></li>
+     <li><span>Precio de venta (<span id="rMg">0%</span>)</span><b id="rPrecio">$0,00</b></li>
+     <li><span>Ganancia por unidad</span><b id="rGu">$0,00</b></li>
     </ul>
    </div>
   </div>
-  <div class="tools"><h3>Artículos en inventario</h3><label style="margin:0">Buscar<input id="qIn" type="search" placeholder="Nombre del artículo"></label></div>
+  <div class="tools"><h3>Artículos en inventario</h3><label style="margin:0">Buscar<input id="qIn" type="search" placeholder="Nombre o código"></label></div>
   <div id="tIn"></div>
  </section>
 
  <section id="salida" hidden>
   <h2>Salida y precio de venta</h2>
-  <p class="lead">Para cada artículo pon el porcentaje que quieres ganarle. El precio de venta sale del costo real por unidad (compra + transporte). Registra aquí cada venta para descontarla de la existencia.</p>
-  <div class="tools" style="margin-top:0"><span></span><label style="margin:0">Buscar<input id="qOut" type="search" placeholder="Nombre del artículo"></label></div>
+  <p class="lead">Escribe el código del artículo, la cantidad vendida y listo: la venta se descuenta de la existencia. Abajo puedes ajustar el porcentaje de ganancia de cada artículo; el precio sale del costo real por unidad (compra + transporte).</p>
+  <form id="fQs" class="panel qs" autocomplete="off" novalidate>
+   <h3>Venta rápida por código</h3>
+   <div class="qsrow">
+    <label>Código<input id="qsCod" inputmode="numeric" placeholder="Ej. 001" enterkeyhint="next"></label>
+    <label>Cantidad vendida<input id="qsCant" type="number" min="1" step="1" value="1" inputmode="numeric" enterkeyhint="done"></label>
+    <label>Precio cobrado (<span class="cur">$</span>)<input id="qsPre" type="number" min="0" step="0.01" inputmode="decimal"></label>
+    <button type="submit" id="qsBtn" disabled>Registrar venta</button>
+   </div>
+   <div class="qsinfo" id="qsInfo" role="status">Escribe el código del artículo (por ejemplo 1 o 001).</div>
+   <div class="warn" id="qsErr" role="alert" hidden></div>
+  </form>
+  <div class="tools"><h3>Todos los artículos</h3><label style="margin:0">Buscar<input id="qOut" type="search" placeholder="Nombre o código"></label></div>
   <div id="cards" class="cards"></div>
   <h3 style="margin-top:32px">Ventas registradas</h3>
   <div id="tVen"></div>
