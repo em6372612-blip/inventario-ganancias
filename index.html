@@ -66,8 +66,8 @@
    <div><h1 id="bName">Mi negocio</h1><p class="own" id="bOwn"></p><p class="sub">Inventario y ganancias: entrada de artículos, precios de salida y el informe de lo que deja cada uno.</p></div>
    <div class="hbtns">
     <span class="who" id="who"></span>
-    <button class="sm" id="bEdit" type="button" aria-expanded="false" aria-controls="fBiz">Datos del negocio</button>
-    <button class="sm" id="bBk" type="button" aria-expanded="false" aria-controls="pBk">Copias e informes</button>
+    <button class="sm nv" id="bEdit" type="button" aria-expanded="false" aria-controls="fBiz">Datos del negocio</button>
+    <button class="sm nv" id="bBk" type="button" aria-expanded="false" aria-controls="pBk">Copias e informes</button>
     <button class="sm" id="bInstall" type="button" hidden>Instalar app</button>
     <button class="sm theme" id="bTheme" type="button" title="Cambiar apariencia">Tema: oscuro</button>
     <button class="sm" id="bOut" type="button">Salir</button>
@@ -109,7 +109,7 @@
    <div class="acts"><button type="button" class="ghost" id="bBkX">Cerrar</button></div>
   </div>
 
-  <div class="kpis">
+  <div class="kpis nv">
    <div class="kpi"><span>Invertido (compra + transporte)</span><b id="kInv">$0,00</b></div>
    <div class="kpi"><span>Valor en existencia</span><b id="kStock">$0,00</b></div>
    <div class="kpi"><span>Ganancia esperada</span><b id="kExp">$0,00</b></div>
@@ -117,11 +117,11 @@
   </div>
   <div class="sync" id="sync" role="status"><i class="dot"></i><span id="syncT">Conectando…</span></div>
   <nav aria-label="Secciones">
-   <a href="#entrada" data-t="entrada">Entrada</a>
+   <a href="#entrada" data-t="entrada" class="nv">Entrada</a>
    <a href="#salida" data-t="salida">Salida</a>
-   <a href="#ganancias" data-t="ganancias">Ganancias</a>
+   <a href="#ganancias" data-t="ganancias" class="nv">Ganancias</a>
    <a href="#cierre" data-t="cierre">Cierre <span class="badge" id="cierreN" hidden></span></a>
-   <a href="#historial" data-t="historial">Historial</a>
+   <a href="#historial" data-t="historial" class="nv">Historial</a>
    <a href="#usuarios" data-t="usuarios" class="adminonly">Usuarios <span class="badge" id="pendN" hidden></span></a>
   </nav>
  </div>
@@ -173,7 +173,7 @@
 
  <section id="salida" hidden>
   <h2>Salida y precio de venta</h2>
-  <p class="lead">Escribe el código del artículo, la cantidad vendida y listo: la venta se descuenta de la existencia. Abajo puedes ajustar el porcentaje de ganancia de cada artículo; el precio sale del costo real por unidad (compra + transporte).</p>
+  <p class="lead">Escribe el código del artículo, la cantidad vendida y listo: la venta se descuenta de la existencia.<span class="nv"> Abajo puedes ajustar el porcentaje de ganancia de cada artículo; el precio sale del costo real por unidad (compra + transporte).</span></p>
   <form id="fQs" class="panel qs" autocomplete="off" novalidate>
    <h3>Venta rápida por código</h3>
    <div class="qsrow">
@@ -206,7 +206,7 @@
 
  <section id="cierre" hidden>
   <h2 id="cTitle">Cierre del día</h2>
-  <p class="lead">Resume las ventas del día según los artículos vendidos: lo que entró, lo que costó y lo que se ganó. Al cerrar, esas ventas quedan selladas y ya no se pueden anular. Si se vende algo después del cierre, queda para un segundo cierre del mismo día.</p>
+  <p class="lead">Resume las ventas del día según los artículos vendidos: lo que entró<span class="nv">, lo que costó y lo que se ganó</span>. Al cerrar, esas ventas quedan selladas y ya no se pueden anular. Si se vende algo después del cierre, queda para un segundo cierre del mismo día.</p>
   <div class="note alert" id="cOld" hidden></div>
   <div class="tools" style="margin-top:0"><label style="margin:0">Día<input id="cFecha" type="date"></label><span class="by" id="cInfo"></span></div>
   <div class="ckpis" id="cKpis"></div>
@@ -240,13 +240,13 @@
 
  <section id="usuarios" hidden>
   <h2>Usuarios</h2>
-  <p class="lead">Las personas que crean una cuenta quedan pendientes hasta que las apruebes. Solo los usuarios activos pueden ver y registrar el inventario.</p>
+  <p class="lead">Las personas que crean una cuenta quedan pendientes hasta que las apruebes. Al aprobarlas son <b>vendedores</b>: registran ventas y hacen el cierre del día, sin ver costos, ganancias, la entrada de mercancía ni el historial. Los <b>administradores</b> ven todo.</p>
   <div class="panel invite">
    <h3>Agregar a otra persona</h3>
    <ol>
     <li>Envíale el enlace de la app.</li>
     <li>Ella entra con <b>Continuar con Google</b> o <b>Crear cuenta</b>.</li>
-    <li>Aparece aquí abajo como <b>Pendiente</b>: pulsa <b>Aprobar</b> y ya puede usar el sistema en el teléfono o la computadora.</li>
+    <li>Aparece aquí abajo como <b>Pendiente</b>: pulsa <b>Aprobar</b>. Entra como <b>vendedor</b>: solo ve <b>Salida</b> y <b>Cierre</b>, en el teléfono o la computadora.</li>
     <li class="owneronly">Si quieres que también administre, pulsa luego <b>Hacer administrador</b>. Solo tú, como dueño, puedes nombrar o quitar administradores.</li>
    </ol>
    <div class="acts"><button type="button" id="bInvCopy">Copiar enlace</button><a class="btnlink" id="bInvWa" target="_blank" rel="noopener">Enviar por WhatsApp</a></div>

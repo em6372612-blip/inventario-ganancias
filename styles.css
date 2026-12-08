@@ -203,3 +203,6 @@ body:not(.isowner) .owneronly{display:none}
 .qsinfo.ok{color:var(--ink)}
 .qsinfo.bad{color:var(--cr)}
 @media(max-width:600px){.qsrow{grid-template-columns:1fr 1fr}.qsrow label:first-child{grid-column:1/-1}.qsrow button{grid-column:1/-1}}
+
+/* Vendedor: solo Salida y Cierre, sin costos ni ganancias */
+body:not(.isadmin) .nv{display:none!important}

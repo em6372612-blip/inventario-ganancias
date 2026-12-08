@@ -5,6 +5,7 @@ rules_version = '2';
 // - Una cuenta nueva queda "pendiente" hasta que el administrador la aprueba.
 // - El primer usuario que se registra queda como administrador y dueño.
 // - Solo el dueño nombra o quita administradores; los demás administradores aprueban o bloquean usuarios comunes.
+// - Los usuarios comunes son vendedores: registran ventas y cierres, pero no mercancía ni ven el historial.
 // - Cada cambio debe llevar el usuario que lo hizo; el historial no se puede editar ni borrar.
 // - Artículos y ventas no se borran: se marcan como borrados o anulados, con quién lo hizo.
 // - Los cierres del día no se pueden editar ni borrar, y las ventas cerradas ya no se pueden anular.
@@ -41,7 +42,7 @@ service cloud.firestore {
     }
 
     match /usuarios/{uid} {
-      allow read: if signed() && (request.auth.uid == uid || activo());
+      allow read: if signed() && (request.auth.uid == uid || admin());
       allow create: if signed() && request.auth.uid == uid
         && request.resource.data.keys().hasOnly(['nombre', 'email', 'rol', 'estado', 'creado'])
         && request.resource.data.nombre is string
@@ -105,16 +106,19 @@ service cloud.firestore {
 
     match /items/{id} {
       allow read: if activo();
-      allow create: if activo() && itemOk(request.resource.data)
+      // Solo los administradores registran o editan mercancía; el vendedor solo descuenta lo vendido
+      allow create: if admin() && itemOk(request.resource.data)
         && request.resource.data.get('cod', null) == null
         && request.resource.data.borrado == false
         && request.resource.data.creadoPor.uid == request.auth.uid
         && request.resource.data.creado == request.time;
       allow update: if activo() && resource.data.borrado == false && (
-        (itemOk(request.resource.data)
+        (admin() && itemOk(request.resource.data)
           && request.resource.data.creadoPor == resource.data.creadoPor
           && request.resource.data.creado == resource.data.creado
           && request.resource.data.get('cod', null) == resource.data.get('cod', null))
+        // venta o anulación: solo cambia lo vendido, con la firma de quien lo hizo
+        || (onlyChanged(['vendidos', 'modPor', 'mod']) && itemOk(request.resource.data))
         || codAsignado()
       );
       allow delete: if false;
@@ -161,7 +165,7 @@ service cloud.firestore {
     }
 
     match /historial/{id} {
-      allow read: if activo();
+      allow read: if admin();
       allow create: if activo()
         && request.resource.data.uid == request.auth.uid
         && request.resource.data.nombre == get(mePath()).data.nombre
