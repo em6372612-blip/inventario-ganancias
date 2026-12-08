@@ -1,13 +1,16 @@
 # Inventario y Ganancias
 
-Aplicación web para controlar el inventario de un negocio. Se usa desde la computadora y el celular a la vez, y **todo lo que se hace en uno aparece al instante en el otro**. Cada persona entra con su propia cuenta y queda un **historial** de quién hizo cada entrada, venta o cambio.
+Aplicación web para controlar el inventario de un negocio.
+
+**Dirección de la app:** https://inventario-ganancias.web.app · **APK para Android:** https://github.com/em6372612-blip/inventario-ganancias/releases/latest/download/inventario.apk
+ Se usa desde la computadora y el celular a la vez, y **todo lo que se hace en uno aparece al instante en el otro**. Cada persona entra con su propia cuenta y queda un **historial** de quién hizo cada entrada, venta o cambio.
 
 ## Qué hace
 
 - **Cuentas de usuario:** nadie puede ver ni registrar nada sin entrar con su cuenta, con correo y contraseña o con Google.
-  - La **primera persona** que crea una cuenta queda como **administrador**.
+  - La **primera persona** que crea una cuenta queda como **dueño** y administrador.
   - Las demás cuentas quedan **pendientes** hasta que el administrador las aprueba.
-  - El administrador puede aprobar, bloquear y nombrar a otros administradores.
+  - Los administradores aprueban y bloquean usuarios. Solo el dueño nombra o quita administradores.
 - **Tiempo real:** lo que se registra en la computadora aparece en el teléfono, y al revés, en menos de un segundo.
 - **Sin internet:** si se va la conexión, la app sigue funcionando y envía los cambios al reconectar.
 - **Datos del negocio:** nombre, propietario(s), moneda y aviso de existencia baja.
