@@ -33,7 +33,8 @@ jobs:
         if: steps.k.outputs.ok == 'si'
         run: |
           export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/sa.json"
-          npx -y firebase-tools@14 deploy --only firestore:rules --project inventario-ganancias --non-interactive
+          npm i --no-save --silent google-auth-library@9
+          node .github/scripts/reglas.mjs
           echo "Reglas de seguridad publicadas" >> "$GITHUB_STEP_SUMMARY"
       - name: Borrar la clave
         if: always()
