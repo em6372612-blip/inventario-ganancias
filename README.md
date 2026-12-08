@@ -4,7 +4,7 @@ Aplicación web para controlar el inventario de un negocio. Se usa desde la comp
 
 ## Qué hace
 
-- **Cuentas de usuario:** nadie puede ver ni registrar nada sin entrar con su cuenta.
+- **Cuentas de usuario:** nadie puede ver ni registrar nada sin entrar con su cuenta, con correo y contraseña o con Google.
   - La **primera persona** que crea una cuenta queda como **administrador**.
   - Las demás cuentas quedan **pendientes** hasta que el administrador las aprueba.
   - El administrador puede aprobar, bloquear y nombrar a otros administradores.
@@ -43,6 +43,7 @@ Los datos se guardan en **Firebase**, un servicio de Google. Para un negocio peq
 
 1. Menú izquierdo: **Compilación → Authentication → Comenzar**.
 2. Pestaña **Método de acceso** → **Correo electrónico/contraseña** → **Habilitar** → **Guardar**.
+3. Para entrar también con Google: **Agregar proveedor nuevo** → **Google** → **Habilitar** → elige tu correo de asistencia → **Guardar**.
 
 ### 3. Crear la base de datos
 

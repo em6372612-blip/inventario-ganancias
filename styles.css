@@ -164,3 +164,7 @@ header.band{padding-top:max(16px,env(safe-area-inset-top))}
 .stk.low{color:var(--cr)}
 @media(max-width:600px){.cl summary{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
 @media print{#cierre .cl{break-inside:avoid}#cierre .cl:not([open]){display:none}}
+.gbtn{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;background:var(--bg);color:var(--ink);border:1px solid var(--line);margin-bottom:6px}
+.gbtn:hover{filter:none;background:var(--pan)}
+.or{display:flex;align-items:center;gap:10px;color:var(--mut);font-size:14px;margin:12px 0}
+.or::before,.or::after{content:"";flex:1;border-top:1px solid var(--line)}

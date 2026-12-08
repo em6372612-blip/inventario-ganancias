@@ -3,7 +3,8 @@
 import { initializeApp } from './vendor/firebase-app.js';
 import {
   getAuth, connectAuthEmulator, onAuthStateChanged, signInWithEmailAndPassword,
-  createUserWithEmailAndPassword, sendPasswordResetEmail, signOut, updateProfile
+  createUserWithEmailAndPassword, sendPasswordResetEmail, signOut, updateProfile,
+  GoogleAuthProvider, signInWithPopup, signInWithRedirect, getRedirectResult
 } from './vendor/firebase-auth.js';
 import {
   initializeFirestore, connectFirestoreEmulator, persistentLocalCache, persistentMultipleTabManager,
@@ -101,6 +102,7 @@ if (!configured) {
     connectFirestoreEmulator(db, '127.0.0.1', 8080);
   }
   onAuthStateChanged(auth, onUser);
+  getRedirectResult(auth).catch(err => { show('scAuth'); authMsg(authErr(err)); });
 }
 
 /* ---------- Entrar / crear cuenta ---------- */
@@ -130,7 +132,10 @@ const authErr = e => {
     'auth/wrong-password': 'Correo o contraseña incorrectos.',
     'auth/user-not-found': 'No hay una cuenta con ese correo.',
     'auth/too-many-requests': 'Demasiados intentos. Espera unos minutos.',
-    'auth/network-request-failed': 'Sin conexión a internet.'
+    'auth/network-request-failed': 'Sin conexión a internet.',
+    'auth/operation-not-allowed': 'Este método de acceso no está activado en Firebase.',
+    'auth/unauthorized-domain': 'Esta dirección no está autorizada en Firebase (Authentication → Configuración → Dominios autorizados).',
+    'auth/account-exists-with-different-credential': 'Ya existe una cuenta con ese correo. Entra con correo y contraseña.'
   })[c] || ('No se pudo completar: ' + ((e && e.message) || c));
 };
 $('tabIn').onclick = () => setMode('in');
@@ -157,6 +162,21 @@ $('fAuth').addEventListener('submit', async e => {
     registering = null; $('aBtn').disabled = false;
   }
 });
+$('aGoogle').onclick = async () => {
+  authMsg(''); $('aGoogle').disabled = true;
+  const provider = new GoogleAuthProvider();
+  provider.setCustomParameters({ prompt: 'select_account' });
+  try {
+    await signInWithPopup(auth, provider);
+  } catch (err) {
+    const c = (err && err.code) || '';
+    if (c === 'auth/popup-blocked' || c === 'auth/operation-not-supported-in-this-environment') {
+      try { await signInWithRedirect(auth, provider); } catch (e2) { authMsg(authErr(e2)); }
+    } else if (c !== 'auth/popup-closed-by-user' && c !== 'auth/cancelled-popup-request') {
+      authMsg(authErr(err));
+    }
+  } finally { $('aGoogle').disabled = false; }
+};
 $('aForgot').onclick = async () => {
   const email = $('aEmail').value.trim();
   if (!email) { authMsg('Escribe tu correo arriba y vuelve a tocar «Olvidé mi contraseña».'); return; }
