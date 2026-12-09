@@ -790,29 +790,75 @@ function renderLabList() {
   }).join('')}</tbody></table></div>`;
   labCount();
 }
-function labCount() { let t = 0; labSel.forEach(n => { t += n; }); $('labN').textContent = t ? pl(t, 'etiqueta') : ''; $('labPrint').disabled = !t; }
-$('bLab').onclick = () => { const o = $('pLab').hidden; $('pLab').hidden = !o; $('bLab').setAttribute('aria-expanded', String(o)); if (o) renderLabList(); };
-$('labX').onclick = () => { $('pLab').hidden = true; $('bLab').setAttribute('aria-expanded', 'false'); };
-$('labList').addEventListener('change', e => {
-  const id = e.target.dataset.lc || e.target.dataset.ln; if (!id) return;
-  if (e.target.dataset.lc) labSel.set(id, e.target.checked ? Math.max(1, labSel.get(id) || 0) : 0);
-  else labSel.set(id, Math.max(0, Math.floor(num(e.target.value))));
-  renderLabList();
-});
-$('labAll').onclick = () => { items.filter(it => it.cod).forEach(it => labSel.set(it.id, Math.max(1, labSel.get(it.id) || 0))); renderLabList(); };
-$('labStock').onclick = () => { items.filter(it => it.cod).forEach(it => labSel.set(it.id, Math.max(0, calc(it).stock))); renderLabList(); };
-$('labPrint').onclick = () => {
+const PER_SHEET = 24; // 3 columnas × 8 filas, cabe en carta y en A4
+const LS_LAB = 'inventario-papel';
+try { const v = localStorage.getItem(LS_LAB); if (v && $('labSize').querySelector('option[value="' + v + '"]')) $('labSize').value = v; } catch (e) {}
+const labSheet = () => $('labSize').value !== 'termica';
+function labLabels() {
   const price = $('labPrice').checked, out = [];
   items.filter(it => it.cod).sort((a, b) => a.cod - b.cod).forEach(it => {
     const n = labSel.get(it.id) || 0; if (!n) return;
     const one = `<div class="lab"><div class="lnm">${esc(it.nom)}</div>${barcodeSVG(fc(it))}<div class="lft"><span class="lcod">${fc(it)}</span>${price ? '<b>' + m(calc(it).precio) + '</b>' : ''}</div></div>`;
     for (let i = 0; i < n; i++) out.push(one);
   });
-  if (!out.length) return;
-  $('labels').className = 'size-' + $('labSize').value;
+  return out;
+}
+function sheetsHTML(out) {
+  const pages = [];
+  for (let i = 0; i < out.length; i += PER_SHEET) pages.push('<div class="sheet">' + out.slice(i, i + PER_SHEET).join('') + '</div>');
+  return pages;
+}
+function labCount() {
+  let t = 0; labSel.forEach(n => { t += n; });
+  const sh = labSheet(), pages = Math.ceil(t / PER_SHEET), free = pages * PER_SHEET - t;
+  $('labN').textContent = !t ? '' : pl(t, 'etiqueta') + (sh ? ' · ' + pl(pages, 'hoja') + (free ? ' · quedan ' + free + ' espacios libres' : ' · hoja llena') : '');
+  $('labPrint').disabled = !t;
+  $('labFill').hidden = !sh;
+  // vista previa de la primera hoja
+  const box = $('labPrevBox');
+  if (!sh || !t) { box.hidden = true; return; }
+  const out = labLabels();
+  box.hidden = false;
+  $('labPrevT').textContent = 'Vista previa' + (pages > 1 ? ' de la hoja 1 de ' + pages : ' de la hoja') + ': así sale al imprimir. Recorta por las líneas punteadas.';
+  $('labPrev').className = 'sheetwrap ' + ($('labSize').value === 'a4' ? 'a4' : 'carta');
+  $('labPrev').innerHTML = sheetsHTML(out)[0];
+  fitPrev();
+}
+function fitPrev() {
+  const w = $('labPrev'), sh = w.firstElementChild; if (!sh || $('labPrevBox').hidden) return;
+  sh.style.transform = ''; const k = Math.min(1, w.clientWidth / sh.offsetWidth);
+  sh.style.transform = 'scale(' + k + ')'; w.style.height = sh.offsetHeight * k + 'px';
+}
+addEventListener('resize', fitPrev);
+$('labSize').addEventListener('change', () => { try { localStorage.setItem(LS_LAB, $('labSize').value); } catch (e) {} labCount(); });
+$('labPrice').addEventListener('change', labCount);
+$('labFill').onclick = () => {
+  const marked = items.filter(it => it.cod && labSel.get(it.id) > 0).sort((a, b) => a.cod - b.cod);
+  if (!marked.length) { toast('Marca primero los artículos que quieres en la hoja'); return; }
+  let t = 0; labSel.forEach(n => { t += n; });
+  let free = t % PER_SHEET ? PER_SHEET - t % PER_SHEET : 0;
+  if (!free) { toast('La hoja ya está llena (' + PER_SHEET + ' etiquetas)'); return; }
+  for (let i = 0; free > 0; i++, free--) { const it = marked[i % marked.length]; labSel.set(it.id, labSel.get(it.id) + 1); }
+  renderLabList();
+};
+$('bLab').onclick = () => { const o = $('pLab').hidden; $('pLab').hidden = !o; $('bLab').setAttribute('aria-expanded', String(o)); if (o) renderLabList(); };
+$('labX').onclick = () => { $('pLab').hidden = true; $('bLab').setAttribute('aria-expanded', 'false'); };
+let labBusy = false;
+$('labList').addEventListener('change', e => {
+  const id = e.target.dataset.lc || e.target.dataset.ln; if (!id || labBusy) return;
+  if (e.target.dataset.lc) labSel.set(id, e.target.checked ? Math.max(1, labSel.get(id) || 0) : 0);
+  else labSel.set(id, Math.max(0, Math.floor(num(e.target.value))));
+  labBusy = true; try { renderLabList(); } finally { labBusy = false; }
+});
+$('labAll').onclick = () => { items.filter(it => it.cod).forEach(it => labSel.set(it.id, Math.max(1, labSel.get(it.id) || 0))); renderLabList(); };
+$('labStock').onclick = () => { items.filter(it => it.cod).forEach(it => labSel.set(it.id, Math.max(0, calc(it).stock))); renderLabList(); };
+$('labPrint').onclick = () => {
+  const out = labLabels(); if (!out.length) return;
+  const size = $('labSize').value;
+  $('labels').className = size === 'termica' ? 'size-termica' : 'size-hoja' + (size === 'a4' ? ' a4' : '');
   let ps = $('pageStyle'); if (!ps) { ps = document.createElement('style'); ps.id = 'pageStyle'; document.head.appendChild(ps); }
-  ps.textContent = $('labSize').value === 'termica' ? '@page{size:50mm 25mm;margin:0}' : '@page{margin:8mm}';
-  $('labels').innerHTML = out.join('');
+  ps.textContent = size === 'termica' ? '@page{size:50mm 25mm;margin:0}' : '@page{size:' + (size === 'a4' ? 'A4' : 'letter') + ';margin:0}';
+  $('labels').innerHTML = size === 'termica' ? out.join('') : sheetsHTML(out).join('');
   document.body.classList.add('printlabels');
   setTimeout(() => window.print(), 50);
 };

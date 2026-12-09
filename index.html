@@ -170,15 +170,17 @@
   <div class="tools"><h3>Artículos en inventario</h3><div class="acts" style="margin:0;align-items:end"><button type="button" class="sm ghost" id="bLab" aria-expanded="false" aria-controls="pLab">Códigos de barras</button><label style="margin:0">Buscar<input id="qIn" type="search" placeholder="Nombre o código"></label></div></div>
   <div class="panel labs" id="pLab" hidden>
    <h3>Imprimir etiquetas con código de barras</h3>
-   <p class="by">Marca los artículos y cuántas etiquetas quieres de cada uno. Pega la etiqueta en el artículo y, al vender, pásala por el lector en Salida.</p>
+   <p class="by">Marca los artículos y cuántas etiquetas quieres de cada uno. En hoja carta salen 24 por hoja, con líneas para recortar: imprime, recorta y pega cada etiqueta en su artículo. Al vender, pásala por el lector en Salida.</p>
    <div class="acts" style="margin-top:0">
     <button type="button" class="sm ghost" id="labAll">Marcar todos</button>
     <button type="button" class="sm ghost" id="labStock">Una por unidad en existencia</button>
-    <label style="margin:0">Tamaño<select id="labSize"><option value="hoja">Hoja carta o A4 (varias por hoja)</option><option value="termica">Impresora de etiquetas 50 × 25 mm</option></select></label>
+    <label style="margin:0">Papel<select id="labSize"><option value="hoja">Hoja carta para recortar (24 por hoja)</option><option value="a4">Hoja A4 para recortar (24 por hoja)</option><option value="termica">Impresora de etiquetas 50 × 25 mm (una por etiqueta)</option></select></label>
+    <button type="button" class="sm ghost" id="labFill">Llenar la hoja</button>
     <label style="margin:0" class="chk"><input type="checkbox" id="labPrice" checked> Mostrar precio</label>
    </div>
    <div id="labList"></div>
    <div class="acts"><button type="button" id="labPrint">Imprimir etiquetas</button><button type="button" class="ghost" id="labX">Cerrar</button><span class="by" id="labN"></span></div>
+   <div id="labPrevBox" hidden><p class="by" id="labPrevT"></p><div class="sheetwrap" id="labPrev"></div></div>
   </div>
   <div id="tIn"></div>
  </section>

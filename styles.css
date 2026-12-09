@@ -230,19 +230,29 @@ body:not(.isadmin) .nv{display:none!important}
 .bcprev{width:150px;height:44px;background:#fff;border-radius:4px;padding:3px}
 .bcprev .bc{width:100%;height:100%;display:block}
 #labels{display:none}
+/* Hoja para recortar: 3 × 8 etiquetas de 64 × 32.5 mm, centradas en carta o A4 */
+.sheet{box-sizing:border-box;width:215.9mm;height:279mm;padding:9.5mm 11.95mm;background:#fff;color:#000;display:grid;grid-template-columns:repeat(3,64mm);grid-template-rows:repeat(8,32.5mm);align-content:start;font-family:Manrope,system-ui,sans-serif;transform-origin:0 0}
+.a4 .sheet,.size-hoja.a4 .sheet{width:210mm;height:296.5mm;padding:18.25mm 9mm}
+.sheet .lab{box-sizing:border-box;display:flex;flex-direction:column;justify-content:center;overflow:hidden;padding:2.5mm 3.5mm;border-right:0.25mm dashed #888;border-bottom:0.25mm dashed #888}
+.sheet .lab:nth-child(3n+1){border-left:0.25mm dashed #888}
+.sheet .lab:nth-child(-n+3){border-top:0.25mm dashed #888}
+.sheet .lnm{font-weight:700;font-size:9.5pt;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sheet .bc{display:block;width:100%;height:14.5mm}
+.sheet .lft{display:flex;justify-content:space-between;align-items:baseline;font-size:9.5pt}
+.sheet .lcod{font-family:ui-monospace,Menlo,Consolas,monospace;letter-spacing:2px}
+.sheetwrap{overflow:hidden;border-radius:6px;box-shadow:0 4px 18px rgba(0,0,0,.35);max-width:520px;margin-top:6px}
 @media print{
   body.printlabels > *:not(#labels){display:none!important}
-  body.printlabels{background:#fff}
-  body.printlabels #labels{display:flex;flex-wrap:wrap;gap:0;color:#000;font-family:Manrope,system-ui,sans-serif}
-  #labels .lab{box-sizing:border-box;break-inside:avoid;page-break-inside:avoid;display:flex;flex-direction:column;justify-content:center;overflow:hidden;background:#fff}
-  #labels .lab .bc{display:block;width:100%}
-  #labels .lnm{font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  #labels .lft{display:flex;justify-content:space-between;align-items:baseline}
-  #labels .lcod{font-family:ui-monospace,Menlo,Consolas,monospace;letter-spacing:2px}
-  #labels.size-hoja .lab{width:63mm;height:30mm;padding:2.5mm 4mm;border:0.2mm dashed #bbb}
-  #labels.size-hoja .lnm{font-size:9pt}#labels.size-hoja .bc{height:14mm}#labels.size-hoja .lft{font-size:9pt}
-  #labels.size-termica .lab{width:50mm;height:25mm;padding:1.5mm 2.5mm;page-break-after:always}
-  #labels.size-termica .lnm{font-size:8pt}#labels.size-termica .bc{height:12mm}#labels.size-termica .lft{font-size:8pt}
+  body.printlabels{background:#fff;margin:0}
+  body.printlabels #labels{display:block;color:#000;font-family:Manrope,system-ui,sans-serif}
+  body.printlabels #labels.size-hoja .sheet{break-after:page;page-break-after:always}
+  body.printlabels #labels.size-hoja .sheet:last-child{break-after:auto;page-break-after:auto}
+  #labels.size-termica{display:flex;flex-wrap:wrap}
+  #labels.size-termica .lab{box-sizing:border-box;width:50mm;height:25mm;padding:1.5mm 2.5mm;page-break-after:always;display:flex;flex-direction:column;justify-content:center;overflow:hidden;background:#fff}
+  #labels.size-termica .lab .bc{display:block;width:100%;height:12mm}
+  #labels.size-termica .lnm{font-weight:700;font-size:8pt;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  #labels.size-termica .lft{display:flex;justify-content:space-between;align-items:baseline;font-size:8pt}
+  #labels.size-termica .lcod{font-family:ui-monospace,Menlo,Consolas,monospace;letter-spacing:2px}
 }
 body.printlabels #labels .lab .bc rect{fill-opacity:1}
 
