@@ -243,8 +243,9 @@
    <div class="cartfoot" id="cartFoot" hidden>
     <div class="cartsum"><span id="cartN"></span><b id="cartTot"></b></div>
     <div class="cartpay">
-     <label>Efectivo recibido (<span class="cur">$</span>) — opcional<input id="cartCash" type="number" min="0" step="0.01" inputmode="decimal"></label>
-     <div class="by" id="cartChange"></div>
+     <label>¿Con cuánto pagó el cliente? (<span class="cur">$</span>)<input id="cartCash" type="number" min="0" step="0.01" inputmode="decimal" placeholder="Ej. 1000"></label>
+     <div class="change" id="cartChange" aria-live="polite"></div>
+     <div class="cashq" id="cashQ" aria-label="Billetes rápidos"></div>
     </div>
     <div class="acts"><button type="button" id="cartOk">Cobrar y registrar venta</button><button type="button" class="ghost del" id="cartX">Cancelar venta</button></div>
    </div>
@@ -325,6 +326,10 @@
 </div>
 
 <dialog id="dlg"><form method="dialog"><h3 id="dTitle"></h3><p id="dMsg"></p><div class="acts"><button value="ok" class="del" id="dOk">Confirmar</button><button value="no" class="ghost">Cancelar</button></div></form></dialog>
+<dialog id="dlgCambio" class="cambio"><form method="dialog"><h3>Venta registrada</h3>
+ <p class="cbig" id="cbLabel">Devuélvele al cliente</p><p class="cbamt" id="cbAmt"></p>
+ <dl class="cbdet"><dt>Total de la venta</dt><dd id="cbTot"></dd><dt>Pagó con</dt><dd id="cbPaid"></dd></dl>
+ <div class="acts"><button value="ok" id="cbOk">Listo</button></div></form></dialog>
 <div class="toast" id="toast" hidden><span id="tMsg"></span></div>
 
 <div id="labels" aria-hidden="true"></div>

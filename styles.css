@@ -304,3 +304,22 @@ body.camopen{overflow:hidden}
 .row.barrow{grid-template-columns:1fr auto}
 .row.barrow .camb{width:auto;padding:0 16px}
 .row.barrow .codnote{grid-column:1/-1;margin:-4px 0 12px}
+
+/* Con cuánto pagó y cambio */
+.cartpay{grid-template-columns:minmax(12em,18em) 1fr}
+.cartpay .change{display:flex;flex-direction:column;justify-content:flex-end;padding-bottom:4px;min-height:44px}
+.cartpay .change span{color:var(--mut);font-size:14px}
+.cartpay .change b{font-size:clamp(26px,5.5vw,36px);line-height:1.1}
+.cartpay .change.ok b{color:var(--pr)}.cartpay .change.bad b{color:var(--cr)}
+.cashq{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:8px}
+.cashq button{min-height:40px}
+.cashq button.on{background:var(--pr);color:var(--onpr);border-color:var(--pr)}
+dialog.cambio{text-align:center;min-width:min(92vw,380px)}
+dialog.cambio .cbig{margin:6px 0 0;color:var(--mut);font-size:17px}
+dialog.cambio .cbamt{margin:2px 0 14px;font-size:clamp(40px,12vw,56px);font-weight:800;color:var(--pr);line-height:1.1}
+dialog.cambio.debe .cbamt{color:var(--cr)}
+dialog.cambio .cbdet{display:grid;grid-template-columns:1fr auto;gap:4px 16px;text-align:left;margin:0 auto 8px;max-width:300px}
+dialog.cambio dt{color:var(--mut)}dialog.cambio dd{margin:0;text-align:right;font-weight:600}
+dialog.cambio .acts{justify-content:center}
+dialog.cambio #cbOk{min-width:60%}
+@media(max-width:600px){.cartpay{grid-template-columns:1fr}.cartpay .change{min-height:0}}

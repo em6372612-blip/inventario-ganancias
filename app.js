@@ -662,12 +662,20 @@ function renderCart() {
 }
 const cartTotal = () => round2(cart.reduce((a, l) => a + l.q * l.p, 0));
 function cartChange() {
-  const v = $('cartCash').value;
-  if (v === '') { $('cartChange').textContent = ''; return; }
-  const d = round2(num(v) - cartTotal());
-  $('cartChange').textContent = d >= 0 ? 'Cambio a devolver: ' + m(d) : 'Faltan ' + m(-d);
-  $('cartChange').style.color = d >= 0 ? 'var(--pr)' : 'var(--cr)';
+  const v = $('cartCash').value, tot = cartTotal(), el = $('cartChange');
+  // billetes rápidos: el monto exacto y los billetes o montos redondos que alcanzan
+  const c = new Set();
+  [50, 100, 200, 500, 1000, 2000].forEach(x => { if (x > tot) c.add(x); });
+  [100, 500, 1000].forEach(x => { const r = Math.ceil(tot / x) * x; if (r > tot) c.add(r); });
+  const opts = [...c].sort((a, b) => a - b).slice(0, 4);
+  $('cashQ').innerHTML = (tot > 0 ? `<button type="button" class="sm ghost" data-cash="${tot}">Exacto</button>` : '') + opts.map(x => `<button type="button" class="sm ghost" data-cash="${x}">${m(x)}</button>`).join('');
+  [...$('cashQ').children].forEach(b2 => b2.classList.toggle('on', v !== '' && round2(num(v)) === +b2.dataset.cash));
+  if (v === '') { el.className = 'change'; el.innerHTML = '<span>Escribe con cuánto pagó y verás el cambio.</span>'; return; }
+  const d = round2(num(v) - tot);
+  el.className = 'change ' + (d >= 0 ? 'ok' : 'bad');
+  el.innerHTML = d > 0 ? '<span>Cambio a devolver</span><b>' + m(d) + '</b>' : d === 0 ? '<span>Pagó exacto</span><b>Sin cambio</b>' : '<span>Le faltan</span><b>' + m(-d) + '</b>';
 }
+$('cashQ').addEventListener('click', e => { const b2 = e.target.closest('[data-cash]'); if (!b2) return; $('cartCash').value = (+b2.dataset.cash).toFixed(2).replace(/\.00$/, ''); cartChange(); });
 $('cartCash').addEventListener('input', cartChange);
 $('cart').addEventListener('change', e => {
   const i = e.target.dataset.ci; if (i === undefined || !cart[i]) return;
@@ -760,7 +768,15 @@ $('cartOk').onclick = async () => {
   });
   log(b, 'venta', 'Venta de ' + pl(cart.length, 'artículo') + ' (' + pl(uds, 'unidad', 'unidades') + ') por ' + m(tot) + ': ' + det.join('; '));
   send(b);
-  toast('Venta registrada: ' + pl(uds, 'unidad', 'unidades') + ' · total ' + m(tot) + (cash !== null && cash >= tot ? ' · cambio ' + m(cash - tot) : ''));
+  if (cash === null) toast('Venta registrada: ' + pl(uds, 'unidad', 'unidades') + ' · total ' + m(tot));
+  else {
+    const d = round2(cash - tot);
+    $('cbLabel').textContent = d > 0 ? 'Devuélvele al cliente' : d === 0 ? 'Pagó exacto' : 'El cliente quedó debiendo';
+    $('cbAmt').textContent = d === 0 ? 'Sin cambio' : m(Math.abs(d));
+    $('dlgCambio').classList.toggle('debe', d < 0);
+    $('cbTot').textContent = m(tot); $('cbPaid').textContent = m(cash);
+    $('dlgCambio').showModal(); $('cbOk').focus();
+  }
   cart = []; saveCart(); $('cartCash').value = ''; renderCart(); qsInfo(''); qsErr(''); $('qsCod').focus();
 };
 /* El lector de código de barras escribe el código y pulsa Enter. Si no hay ninguna casilla
@@ -779,6 +795,7 @@ document.addEventListener('keydown', e => {
     if (code && fast) {
       e.preventDefault(); e.stopPropagation();
       if (field && scanEl) { scanEl.value = scanVal; scanEl.dispatchEvent(new Event('input', { bubbles: true })); }
+      if ($('dlgCambio').open) $('dlgCambio').close();
       qsSel = null; addToCart(code, 1); $('qsCod').focus();
     }
     return;
