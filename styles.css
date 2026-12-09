@@ -199,7 +199,7 @@ body:not(.isowner) .owneronly{display:none}
 @page{margin:8mm}
 .qsrow label{margin:0}
 .qsrow button{min-height:44px}
-#qsCod{font:700 22px/1.2 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;letter-spacing:1px}
+#qsCod{font:700 20px/1.2 Manrope,system-ui,sans-serif}
 .qsinfo{margin-top:12px;color:var(--mut)}
 .qsinfo.ok{color:var(--ink)}
 .qsinfo.bad{color:var(--cr)}
@@ -245,3 +245,22 @@ body:not(.isadmin) .nv{display:none!important}
   #labels.size-termica .lnm{font-size:8pt}#labels.size-termica .bc{height:12mm}#labels.size-termica .lft{font-size:8pt}
 }
 body.printlabels #labels .lab .bc rect{fill-opacity:1}
+
+/* Buscar el artículo por nombre (para los que no tienen etiqueta) */
+.qsfind{position:relative;min-width:0}
+.qsfind label{margin:0}
+#qsCod{margin-top:4px}
+.qslist{position:absolute;left:0;right:0;top:100%;margin:4px 0 0;padding:4px;list-style:none;background:var(--pan);border:1px solid var(--pr);border-radius:10px;box-shadow:0 10px 30px rgba(0,0,0,.35);z-index:5;max-height:min(60vh,420px);overflow:auto}
+.qslist li{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:8px;cursor:pointer;min-height:44px}
+.qslist li.hi,.qslist li:hover{background:var(--prs)}
+.qslist li.out{opacity:.55}
+.qslist li.none{cursor:default;color:var(--mut)}
+.qslist .qn{flex:1;font-weight:600}
+.qslist .qm{color:var(--mut);font-size:14px;white-space:nowrap}
+/* − cantidad + en cada línea de la venta */
+.qty{display:inline-flex;align-items:center;gap:6px}
+.qty button{min-width:40px;min-height:40px;padding:0;font-size:20px;line-height:1}
+.qty button:disabled{opacity:.35;cursor:default}
+.carttab .qty input{width:5em}
+@media(max-width:600px){.carttab .qty input{width:4.5em}.qslist .qm{display:none}}
+@media(max-width:600px){#carrito .qsrow .qsfind{grid-column:1/-1}}

@@ -185,11 +185,12 @@
 
  <section id="salida" hidden>
   <h2>Salida y precio de venta</h2>
-  <p class="lead">Escribe el código del artículo, la cantidad vendida y listo: la venta se descuenta de la existencia.<span class="nv"> Abajo puedes ajustar el porcentaje de ganancia de cada artículo; el precio sale del costo real por unidad (compra + transporte).</span></p>
+  <p class="lead">Pasa el artículo por el lector o escribe su código. Si no tiene etiqueta, búscalo por su nombre (por ejemplo «plátano»). Para varias unidades, pon primero la cantidad. Si te equivocas, usa − o «Quitar».<span class="nv"> Abajo puedes ajustar el porcentaje de ganancia de cada artículo; el precio sale del costo real por unidad (compra + transporte).</span></p>
   <section class="panel qs" id="carrito" aria-label="Venta en curso">
-   <div class="qshead"><h3>Venta en curso</h3><span class="by" id="scanHint">Escribe el código o pásalo por el lector de código de barras</span></div>
+   <div class="qshead"><h3>Venta en curso</h3><span class="by" id="scanHint">Pasa el código por el lector, escribe el código o busca el artículo por su nombre</span></div>
    <form id="fAdd" class="qsrow" autocomplete="off" novalidate>
-    <label>Código<input id="qsCod" inputmode="numeric" placeholder="Ej. 001" enterkeyhint="go" autofocus></label>
+    <div class="qsfind"><label for="qsCod">Código o nombre del artículo</label><input id="qsCod" type="search" placeholder="Ej. 001 o plátano" enterkeyhint="go" autofocus role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="qsList">
+     <ul id="qsList" class="qslist" role="listbox" hidden></ul></div>
     <label>Cantidad<input id="qsCant" type="number" min="1" step="1" value="1" inputmode="numeric"></label>
     <button type="submit" id="qsAdd" class="ghost">Agregar</button>
    </form>

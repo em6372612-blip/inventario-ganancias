@@ -1,6 +1,6 @@
 /* Service worker: guarda la app para que funcione sin internet.
    Cambia CACHE cada vez que publiques una versión nueva. */
-const CACHE = 'inventario-v3.5.1';
+const CACHE = 'inventario-v3.6.0';
 const FILES = ['./', 'index.html', 'styles.css', 'app.js', 'barcode.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png', 'firebase-config.js', 'vendor/firebase-app.js', 'vendor/firebase-auth.js', 'vendor/firebase-firestore.js'];
 
 self.addEventListener('install', e => {

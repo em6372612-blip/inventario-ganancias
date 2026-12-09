@@ -580,11 +580,30 @@ const saveCart = () => { try { localStorage.setItem(CART_KEY, JSON.stringify(car
 const qsErr = t => { $('qsErr').textContent = t || ''; $('qsErr').hidden = !t; };
 const qsInfo = (h, cls) => { $('qsInfo').innerHTML = h || ''; $('qsInfo').className = 'qsinfo' + (cls ? ' ' + cls : ''); };
 const findCod = raw => { const d = String(raw).replace(/\D/g, ''); return d ? items.find(it => it.cod === +d) || null : null; };
+/* Búsqueda por nombre (sin importar tildes ni mayúsculas): «platano» encuentra «Plátanos verdes» */
+const norm = t => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+const isCode = raw => /^\s*\d+\s*$/.test(raw);
+function findNom(raw) {
+  const ws = norm(raw).split(/\s+/).filter(Boolean); if (!ws.length) return [];
+  return items.filter(it => { const n = norm(it.nom) + ' ' + fc(it); return ws.every(w => n.includes(w)); })
+    .sort((a, b) => (norm(b.nom).startsWith(ws[0]) - norm(a.nom).startsWith(ws[0])) || a.nom.localeCompare(b.nom, 'es'));
+}
 function addToCart(raw, q) {
   raw = String(raw || '').trim(); qsErr('');
   if (!raw) return false;
+  if (!isCode(raw)) {
+    const l = findNom(raw);
+    if (l.length === 1) return addItem(l[0], q);
+    qsInfo(l.length ? 'Hay ' + l.length + ' artículos que coinciden con <b>' + esc(raw) + '</b>: elige uno de la lista.' : 'No hay ningún artículo que se llame <b>' + esc(raw) + '</b>.', 'bad');
+    if (!l.length) beep(false); else showList();
+    return false;
+  }
   const it = findCod(raw);
   if (!it) { qsInfo('No hay ningún artículo con el código <b>' + esc(raw) + '</b>.', 'bad'); beep(false); return false; }
+  return addItem(it, q);
+}
+function addItem(it, q) {
+  qsErr('');
   const c = calc(it), line = cart.find(l => l.id === it.id), ya = line ? line.q : 0;
   if (c.stock - ya < 1) { qsInfo(codTag(it) + '<b>' + esc(it.nom) + '</b>: ' + (c.stock < 1 ? 'está agotado.' : 'ya agregaste todo lo que hay en existencia (' + c.stock + ').'), 'bad'); beep(false); return false; }
   const add = Math.min(q, c.stock - ya);
@@ -608,7 +627,7 @@ function renderCart() {
     const c = calc(it), over = l.q > c.stock, low = adm && l.p < c.unit;
     tot += l.q * l.p; uds += l.q;
     return `<tr class="${over ? 'bad' : ''}"><td>${codTag(it)}${esc(it.nom)}${over ? '<br><span class="tag">Solo hay ' + c.stock + '</span>' : ''}${low ? '<br><span class="tag">Por debajo del costo</span>' : ''}</td>
-      <td class="n"><input type="number" min="1" step="1" value="${l.q}" data-ci="${i}" data-cf="q" aria-label="Cantidad de ${esc(it.nom)}" inputmode="numeric"></td>
+      <td class="n"><div class="qty"><button type="button" class="sm ghost" data-cm="${i}" aria-label="Uno menos de ${esc(it.nom)}" ${l.q <= 1 ? 'disabled' : ''}>−</button><input type="number" min="1" step="1" value="${l.q}" data-ci="${i}" data-cf="q" aria-label="Cantidad de ${esc(it.nom)}" inputmode="numeric"><button type="button" class="sm ghost" data-cp="${i}" aria-label="Uno más de ${esc(it.nom)}" ${l.q >= c.stock ? 'disabled' : ''}>+</button></div></td>
       <td class="n"><input type="number" min="0" step="0.01" value="${l.p.toFixed(2)}" data-ci="${i}" data-cf="p" aria-label="Precio de ${esc(it.nom)}" inputmode="decimal"></td>
       <td class="n"><b>${m(l.q * l.p)}</b></td><td class="n"><button type="button" class="sm ghost del" data-cx="${i}" aria-label="Quitar ${esc(it.nom)}">Quitar</button></td></tr>`;
   }).join('');
@@ -637,15 +656,66 @@ $('cart').addEventListener('change', e => {
 $('cart').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.dataset.ci !== undefined) { e.preventDefault(); e.target.blur(); $('qsCod').focus(); } });
 $('cart').addEventListener('focusout', e => { if (e.target.dataset.ci !== undefined) setTimeout(renderCart, 0); });
 $('cart').addEventListener('click', e => {
-  const i = e.target.dataset.cx; if (i === undefined) return;
-  cart.splice(+i, 1); saveCart(); renderCart(); $('qsCod').focus();
+  const b = e.target.closest('button'); if (!b) return;
+  const d = b.dataset;
+  if (d.cx !== undefined && cart[d.cx]) {
+    const it = allItems.get(cart[d.cx].id);
+    cart.splice(+d.cx, 1); saveCart(); renderCart();
+    if (it) qsInfo('Se quitó ' + codTag(it) + '<b>' + esc(it.nom) + '</b> de la venta.');
+  } else if (d.cm !== undefined && cart[d.cm]) {
+    if (cart[d.cm].q > 1) { cart[d.cm].q--; saveCart(); renderCart(); }
+  } else if (d.cp !== undefined && cart[d.cp]) {
+    const it = allItems.get(cart[d.cp].id);
+    if (it && cart[d.cp].q < calc(it).stock) { cart[d.cp].q++; saveCart(); renderCart(); }
+  } else return;
+  if (matchMedia('(pointer:fine)').matches) $('qsCod').focus();
 });
+const qsQ = () => Math.max(1, Math.floor(num($('qsCant').value, 1)));
+const qsReset = () => { $('qsCod').value = ''; $('qsCant').value = 1; qsSel = null; hideList(); };
 $('fAdd').addEventListener('submit', e => {
   e.preventDefault();
-  if (addToCart($('qsCod').value, Math.max(1, Math.floor(num($('qsCant').value, 1))))) { $('qsCod').value = ''; $('qsCant').value = 1; }
-  else $('qsCod').select();
-  $('qsCod').focus();
+  const ok = qsSel && norm($('qsCod').value) === norm(qsSel.nom) ? addItem(qsSel, qsQ()) : addToCart($('qsCod').value, qsQ());
+  if (ok) { qsReset(); $('qsCod').focus(); }
+  else if (!$('qsList').hidden) $('qsCod').focus();
+  else { $('qsCod').focus(); $('qsCod').select(); }
 });
+
+/* Lista de sugerencias al escribir un nombre: se toca el artículo, se pone la cantidad y «Agregar» */
+let qsSel = null, qsHi = -1, qsRes = [];
+function showList() {
+  const raw = $('qsCod').value.trim();
+  qsRes = !raw ? [] : isCode(raw) ? (findCod(raw) ? [findCod(raw)] : []) : findNom(raw).slice(0, 8);
+  if (!raw || (qsSel && norm(raw) === norm(qsSel.nom))) { hideList(); return; }
+  qsHi = qsRes.length ? 0 : -1;
+  $('qsList').innerHTML = qsRes.length ? qsRes.map((it, i) => {
+    const st = calc(it).stock;
+    return `<li role="option" id="qso${i}" data-qi="${i}" class="${i === qsHi ? 'hi' : ''}${st < 1 ? ' out' : ''}" aria-selected="${i === qsHi}">${codTag(it)}<span class="qn">${esc(it.nom)}</span><span class="qm">${m(calc(it).precio)} · ${st < 1 ? 'agotado' : 'quedan ' + st}</span></li>`;
+  }).join('') : '<li class="none">Ningún artículo coincide.</li>';
+  $('qsList').hidden = false; $('qsCod').setAttribute('aria-expanded', 'true');
+}
+function hideList() { $('qsList').hidden = true; $('qsCod').setAttribute('aria-expanded', 'false'); qsRes = []; qsHi = -1; }
+function hiList(i) {
+  qsHi = i;
+  [...$('qsList').children].forEach((li, j) => { li.classList.toggle('hi', j === i); li.setAttribute('aria-selected', j === i); });
+  if (i >= 0) $('qsList').children[i].scrollIntoView({ block: 'nearest' });
+}
+function pick(it) {
+  qsSel = it; $('qsCod').value = it.nom; hideList(); qsErr('');
+  const st = calc(it).stock;
+  qsInfo('Elegiste ' + codTag(it) + '<b>' + esc(it.nom) + '</b> · ' + m(calc(it).precio) + ' · ' + (st < 1 ? 'está agotado' : 'quedan ' + st) + '. Pon la cantidad y pulsa <b>Agregar</b>.', st < 1 ? 'bad' : 'ok');
+  $('qsCant').focus(); $('qsCant').select();
+}
+$('qsCod').addEventListener('input', () => { if (qsSel && norm($('qsCod').value) !== norm(qsSel.nom)) qsSel = null; isCode($('qsCod').value) ? hideList() : showList(); });
+$('qsCod').addEventListener('keydown', e => {
+  if ($('qsList').hidden || !qsRes.length) { if (e.key === 'Escape') hideList(); return; }
+  if (e.key === 'ArrowDown') { e.preventDefault(); hiList((qsHi + 1) % qsRes.length); }
+  else if (e.key === 'ArrowUp') { e.preventDefault(); hiList((qsHi - 1 + qsRes.length) % qsRes.length); }
+  else if (e.key === 'Enter' && qsHi >= 0) { e.preventDefault(); pick(qsRes[qsHi]); }
+  else if (e.key === 'Escape') { e.preventDefault(); hideList(); }
+});
+$('qsList').addEventListener('mousedown', e => e.preventDefault()); // que no se pierda el foco antes del clic
+$('qsList').addEventListener('click', e => { const li = e.target.closest('[data-qi]'); if (li) pick(qsRes[+li.dataset.qi]); });
+$('qsCod').addEventListener('blur', () => setTimeout(() => { if (document.activeElement !== $('qsCod')) hideList(); }, 150));
 $('cartX').onclick = async () => {
   if (!cart.length || !(await ask('¿Cancelar esta venta?', 'Se quitan los artículos agregados. No se registra nada.', 'Cancelar venta'))) return;
   cart = []; saveCart(); $('cartCash').value = ''; renderCart(); qsInfo(''); qsErr(''); $('qsCod').focus();
@@ -672,18 +742,31 @@ $('cartOk').onclick = async () => {
   cart = []; saveCart(); $('cartCash').value = ''; renderCart(); qsInfo(''); qsErr(''); $('qsCod').focus();
 };
 /* El lector de código de barras escribe el código y pulsa Enter. Si no hay ninguna casilla
-   activa en Salida, se toma igual: así funciona aunque el cursor no esté en «Código». */
-let scanBuf = '', scanT = 0;
+   activa en Salida, se toma igual: así funciona aunque el cursor no esté en «Código».
+   Si el cursor está en otra casilla (por ejemplo «Cantidad»), se reconoce al lector porque escribe
+   muy rápido: el código no se queda en esa casilla y se agrega a la venta. */
+let scanBuf = '', scanT = 0, scanLast = 0, scanFast = true, scanEl = null, scanVal = '';
 document.addEventListener('keydown', e => {
   if ($('salida').hidden || $('scApp').hidden || $('dlg').open) return;
   const t = e.target, tag = t && t.tagName;
-  if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.ctrlKey || e.metaKey || e.altKey || t === $('qsCod') || tag === 'TEXTAREA' || tag === 'SELECT') return;
+  const field = tag === 'INPUT', now = performance.now();
   if (e.key === 'Enter') {
-    if (scanBuf) { e.preventDefault(); addToCart(scanBuf, 1); $('qsCod').focus(); }
-    scanBuf = ''; return;
+    const code = scanBuf, fast = field ? scanFast && code.length >= 3 : true;
+    scanBuf = '';
+    if (code && fast) {
+      e.preventDefault(); e.stopPropagation();
+      if (field && scanEl) { scanEl.value = scanVal; scanEl.dispatchEvent(new Event('input', { bubbles: true })); }
+      qsSel = null; addToCart(code, 1); $('qsCod').focus();
+    }
+    return;
   }
-  if (e.key.length === 1) { clearTimeout(scanT); scanBuf += e.key; scanT = setTimeout(() => { scanBuf = ''; }, 400); }
-});
+  if (e.key.length !== 1) return;
+  if (!scanBuf || now - scanLast > 60) { scanBuf = ''; scanFast = true; scanEl = field ? t : null; scanVal = field ? t.value : ''; }
+  else if (now - scanLast > 45) scanFast = false;
+  scanBuf += e.key; scanLast = now;
+  clearTimeout(scanT); scanT = setTimeout(() => { scanBuf = ''; }, 400);
+}, true);
 /* Pitido corto al leer un código (como en las cajas) */
 let actx = null;
 function beep(ok) {
