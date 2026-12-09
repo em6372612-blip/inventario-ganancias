@@ -1,7 +1,7 @@
 [
  [
   "a01",
-  "Hola, bienvenido. En este video vas a aprender a usar la aplicación de inventario del colmado: cómo registrar la mercancía que llega, vender con el lector de código de barras, con el código o buscando el producto por su nombre, hacer el cierre del día y manejar a las personas que trabajan en el sistema."
+  "Hola, bienvenido. En este video vas a aprender a usar la aplicación de inventario del colmado como administrador: registrar la mercancía, imprimir etiquetas, vender con el lector, con la cámara o por nombre, cobrar y dar el cambio, manejar la caja chica, hacer el cierre del día y manejar a las personas que trabajan en el sistema."
  ],
  [
   "a02",
@@ -25,55 +25,71 @@
  ],
  [
   "a07",
-  "Para trabajar con lector de código de barras, pulsa Códigos de barras. Marca los artículos y cuántas etiquetas quieres, o pulsa Una por unidad en existencia. Elige si vas a imprimir en hoja carta o en una impresora de etiquetas, y pulsa Imprimir. Cada etiqueta lleva el nombre, el código de barras y el precio, lista para pegar en el producto."
+  "Si un producto ya trae código de barras de fábrica, como este jugo, escríbelo en Código de barras del producto, o pulsa Leer con la cámara y apunta al paquete. Así, al vender, basta con pasar ese mismo código, sin imprimir etiqueta. La aplicación no deja repetir un código en dos artículos."
  ],
  [
   "a08",
-  "Ahora vamos a vender. En Salida está la venta en curso. Pasa cada producto por el lector, o escribe su código y pulsa Enter. Si un producto no tiene etiqueta, escribe su nombre, por ejemplo plátano, tócalo en la lista, pon la cantidad, como estos diez, y pulsa Agregar. Si pasaste un producto de más, pulsa el botón menos, y con Quitar lo sacas de la venta."
+  "Para los productos sin código, pulsa Códigos de barras. Marca los artículos y cuántas etiquetas quieres. En hoja carta salen veinticuatro por hoja: con Llenar la hoja se completan los espacios libres, y abajo ves la vista previa. Pulsa Imprimir, recorta por las líneas punteadas y pega cada etiqueta en su producto."
  ],
  [
   "a09",
-  "Abajo ves el total de la compra. Si escribes el efectivo que te dio el cliente, la aplicación te dice cuánto devolver. Pulsa Cobrar y registrar venta, y confirma. Todo sale de la existencia de una vez, con un mismo número de ticket."
+  "Al empezar el día, ve a Cierre. En Caja chica, anota el dinero que hay en la caja para dar cambio, por ejemplo dos mil pesos, y pulsa Registrar. Ese dinero no es venta ni ganancia: sirve para saber cuánto debe haber en la caja al cerrar."
  ],
  [
   "a10",
-  "Más abajo están todos los artículos, donde un administrador puede ajustar el porcentaje de ganancia, y la lista de ventas registradas, con quién vendió y cuánto se ganó. Si hubo un error, se puede anular una venta mientras su día no esté cerrado, y los productos vuelven a la existencia."
+  "Ahora vamos a vender. En Salida está la venta en curso. Pasa cada producto por el lector, o escribe su código y pulsa Enter. Si un producto no tiene etiqueta, escribe su nombre, por ejemplo plátano, tócalo en la lista, pon la cantidad, como estos diez, y pulsa Agregar. Si pasaste un producto de más, pulsa el botón menos, y con Quitar lo sacas de la venta."
  ],
  [
   "a11",
-  "En Ganancias está el informe. Las barras comparan, por artículo, la ganancia esperada del lote completo con la ganancia ya realizada. Debajo está el detalle de cada artículo, considerando compra y transporte, y las ventas de cada persona. Puedes copiar el informe o imprimirlo como PDF."
+  "Desde el teléfono, o una computadora con cámara, pulsa Escanear con la cámara. Apunta a cada código: el producto se agrega a la venta, y la cámara sigue abierta para el siguiente. Sirve con las etiquetas de la aplicación y con los códigos de fábrica. Al terminar, pulsa Listo."
  ],
  [
   "a12",
-  "Al final del día, en Cierre ves lo que entró, lo que costó y lo que se ganó, por artículo y por persona. Cuenta el efectivo de la caja y escríbelo: la aplicación te dice si cuadra, si sobra o si falta. Luego pulsa Cerrar el día y confirma."
+  "Abajo ves el total. En, con cuánto pagó el cliente, escribe el dinero que te dio, o toca uno de los billetes rápidos, y verás el cambio en grande. Pulsa Cobrar y registrar venta, y confirma. Una ventana te dice cuánto devolverle al cliente. Todo sale de la existencia de una vez, con un mismo número de ticket."
  ],
  [
   "a13",
-  "El cierre queda guardado y no se puede modificar, y las ventas de ese día quedan selladas. Si se vende algo después, queda para un segundo cierre del mismo día. En la lista de cierres puedes abrir cualquiera para ver su detalle."
+  "Más abajo están todos los artículos, donde un administrador puede ajustar el porcentaje de ganancia, y la lista de ventas registradas, con quién vendió y cuánto se ganó. Si hubo un error, se puede anular una venta mientras su día no esté cerrado, y los productos vuelven a la existencia."
  ],
  [
   "a14",
-  "En Historial queda anotado todo lo que pasa: entradas, ventas, cambios de precio, anulaciones y cierres, con la persona que lo hizo y la hora exacta. Puedes filtrar por persona, por tipo, o buscar un artículo. Nadie puede editar ni borrar este historial."
+  "En Ganancias está el informe. Las barras comparan, por artículo, la ganancia esperada del lote completo con la ganancia ya realizada. Debajo está el detalle de cada artículo, considerando compra y transporte, y las ventas de cada persona. Puedes copiar el informe o imprimirlo como PDF."
  ],
  [
   "a15",
-  "En Usuarios agregas a quienes van a vender. Envíales el enlace por WhatsApp, o cópialo. Cuando la persona crea su cuenta, aparece aquí como pendiente. Pulsa Aprobar, y entra como vendedor. Con Bloquear le quitas el acceso. Solo el dueño puede convertir a alguien en administrador."
+  "Si hay que sacar dinero de la caja, por ejemplo para pagar el hielo, en Caja chica elige Sacar dinero de la caja, escribe el monto y el motivo, y confirma. Queda anotado quién lo sacó y a qué hora. Si alguien se equivoca, puede anular el movimiento antes del cierre, y también queda anotado quién lo anuló."
  ],
  [
   "a16",
-  "Arriba tienes otros botones. En Datos del negocio se cambian el nombre del colmado, los propietarios, la moneda, y desde qué cantidad avisar que un producto se está acabando, como el aceite en este aviso. En Copias e informes descargas una copia de seguridad o un informe para Excel. Y con Tema cambias entre modo oscuro, claro o automático."
+  "Al final del día, el cierre separa todo: lo que entró en ventas, lo que costaron los artículos vendidos y lo que se ganó. La caja chica suma el fondo y las ventas, y resta lo que se sacó, para decirte cuánto debe haber en la caja. Cuenta el efectivo y escríbelo: la aplicación te dice si cuadra, si sobra o si falta. Luego pulsa Cerrar el día y confirma."
  ],
  [
   "a17",
-  "Así ve la aplicación un vendedor. Solo tiene Salida y Cierre: vende con el lector, con el código o buscando por nombre, cobra, y hace el cierre del día. No ve costos, ganancias, la entrada de mercancía ni el historial, y aunque lo intentara, el sistema no se lo permite."
+  "El cierre queda guardado y no se puede modificar: las ventas y los movimientos de caja de ese día quedan sellados. Si se vende algo después, queda para un segundo cierre del mismo día. En la lista de cierres puedes abrir cualquiera para ver su detalle, con el fondo, lo que se sacó y quién lo hizo."
  ],
  [
   "a18",
-  "Y eso es todo. Recuerda: la mercancía que llega va en Entrada, cada venta se cobra en Salida, al final del día se hace el Cierre, y en Ganancias e Historial revisas todo. La aplicación funciona también sin internet, y se sincroniza sola al volver la conexión. Cuando termines en un equipo que no es tuyo, pulsa Salir. ¡Éxito con las ventas del colmado!"
+  "En Historial queda anotado todo lo que pasa: entradas, ventas, cambios de precio, anulaciones, caja chica y cierres, con la persona que lo hizo y la hora exacta. Puedes filtrar por persona, por tipo, o buscar un artículo. Nadie puede editar ni borrar este historial."
+ ],
+ [
+  "a19",
+  "En Usuarios agregas a quienes van a vender. Envíales el enlace por WhatsApp, o cópialo. Cuando la persona crea su cuenta, aparece aquí como pendiente. Pulsa Aprobar, y entra como vendedor. Con Bloquear le quitas el acceso. Solo el dueño puede convertir a alguien en administrador."
+ ],
+ [
+  "a20",
+  "Arriba tienes otros botones. En Datos del negocio se cambian el nombre del colmado, los propietarios, la moneda, y desde qué cantidad avisar que un producto se está acabando, como el aceite en este aviso. En Copias e informes descargas una copia de seguridad o un informe para Excel. Y con Tema cambias entre modo oscuro, claro o automático."
+ ],
+ [
+  "a21",
+  "Así ve la aplicación un vendedor. Solo tiene Salida y Cierre: vende con el lector, la cámara, el código o el nombre, cobra, anota la caja chica y hace el cierre del día. No ve costos, ganancias, la entrada de mercancía ni el historial, y aunque lo intentara, el sistema no se lo permite."
+ ],
+ [
+  "a22",
+  "Y eso es todo. Recuerda: la mercancía que llega va en Entrada, al empezar el día se anota la caja chica, cada venta se cobra en Salida, y al final del día se hace el Cierre. En Ganancias e Historial revisas todo. La aplicación funciona también sin internet, y se sincroniza sola al volver la conexión. Cuando termines en un equipo que no es tuyo, pulsa Salir. ¡Éxito con las ventas del colmado!"
  ],
  [
   "v01",
-  "Hola, bienvenido. Este video es para quien atiende la caja del colmado. Vas a aprender a vender con la aplicación: agregar los productos con el lector de código de barras, con su código o buscándolos por su nombre, cobrar y dar el cambio, y hacer el cierre del día."
+  "Hola, bienvenido. Este video es para quien atiende la caja del colmado. Vas a aprender a anotar el dinero de la caja chica, vender con el lector de código de barras, con la cámara, con el código o buscando el producto por su nombre, cobrar y dar el cambio, y hacer el cierre del día."
  ],
  [
   "v02",
@@ -89,50 +105,62 @@
  ],
  [
   "v05",
-  "Cada producto tiene un código de tres números. Por ejemplo, el arroz es el cero cero uno, y las habichuelas, el cero cero tres. El código viene en la etiqueta pegada al producto, junto con el código de barras y el precio."
+  "Lo primero al empezar el día: ve a Cierre, y en Caja chica anota el dinero que hay en la caja para dar cambio. Escribe el monto, por ejemplo dos mil pesos, y pulsa Registrar. Así, al cerrar, la aplicación sabe cuánto debe haber en la caja."
  ],
  [
   "v06",
-  "Cuando llega un cliente, pasa cada producto por el lector de código de barras. El producto aparece en la venta en curso con su precio, y escuchas un pitido. Si pasas el mismo producto dos veces, la cantidad sube sola."
+  "Cada producto tiene un código de tres números. Por ejemplo, el arroz es el cero cero uno, y las habichuelas, el cero cero tres. El código viene en la etiqueta pegada al producto, junto con el código de barras y el precio. Algunos productos, como el jugo, se venden con el código de barras que ya traen de fábrica."
  ],
  [
   "v07",
-  "Si no tienes lector, o una etiqueta no se lee, escribe el código en la casilla y pulsa Enter. Sirve escribir seis, o cero cero seis. Y si el cliente lleva varias unidades del mismo producto, no tienes que pasarlo una y otra vez: primero pon la cantidad, y después el código. Aquí, dos detergentes."
+  "Cuando llega un cliente, pasa cada producto por el lector de código de barras. El producto aparece en la venta en curso con su precio, y escuchas un pitido. Si pasas el mismo producto dos veces, la cantidad sube sola."
  ],
  [
   "v08",
-  "Si un producto no tiene etiqueta, como los plátanos, búscalo por su nombre. Escribe plátano, y aparece una lista con el código, el precio y cuánto queda. Toca el que es, pon la cantidad, por ejemplo diez, y pulsa Agregar."
+  "Si no tienes lector, o una etiqueta no se lee, escribe el código en la casilla y pulsa Enter. Sirve escribir seis, o cero cero seis. Y si el cliente lleva varias unidades del mismo producto, no tienes que pasarlo una y otra vez: primero pon la cantidad, y después el código. Aquí, dos detergentes."
  ],
  [
   "v09",
-  "Si te equivocas, no pasa nada. Si pasaste un producto de más, como este arroz, pulsa el botón menos, y la cantidad baja. Con el botón más, la subes. Si un producto no va, pulsa Quitar para sacarlo de la venta. Y si escribes un código que no existe, la aplicación te avisa."
+  "Si un producto no tiene etiqueta, como los plátanos, búscalo por su nombre. Escribe plátano, y aparece una lista con el código, el precio y cuánto queda. Toca el que es, pon la cantidad, por ejemplo diez, y pulsa Agregar."
  ],
  [
   "v10",
-  "Abajo ves el total a cobrar. Escribe el dinero que te entregó el cliente, y la aplicación te dice cuánto devolverle. Luego pulsa Cobrar y registrar venta, y confirma. En ese momento los productos se descuentan de la existencia."
+  "Si vendes desde el teléfono, pulsa Escanear con la cámara. Apunta a cada código de barras, ya sea la etiqueta o el código de fábrica del paquete, como este jugo. Cada producto se agrega a la venta, y la cámara sigue abierta para el siguiente. Al terminar, pulsa Listo."
  ],
  [
   "v11",
-  "Si el cliente se arrepiente antes de pagar, pulsa Cancelar venta, y no se registra nada. Y si la aplicación se cierra sin querer a mitad de una venta, al volver a abrirla, la venta en curso sigue ahí."
+  "Si te equivocas, no pasa nada. Si pasaste un producto de más, como este arroz, pulsa el botón menos, y la cantidad baja. Con el botón más, la subes. Si un producto no va, pulsa Quitar para sacarlo de la venta. Y si escribes un código que no existe, la aplicación te avisa."
  ],
  [
   "v12",
-  "Más abajo ves todos los productos con su existencia y su precio, y las ventas registradas, con la hora y el número de ticket. Si te equivocaste en una venta ya cobrada, pulsa Anular: los productos vuelven a la existencia, y queda anotado quién la anuló."
+  "Abajo ves el total a cobrar. En, con cuánto pagó el cliente, escribe el dinero que te entregó, o toca uno de los billetes rápidos, y verás en grande el cambio. Pulsa Cobrar y registrar venta, y confirma. Una ventana te dice cuánto devolverle al cliente. Pulsa Listo, y sigue con el próximo cliente."
  ],
  [
   "v13",
-  "Al terminar el día, ve a Cierre. Ahí ves lo que entró en ventas, cuántas ventas hubo y cuántas unidades salieron, por producto y por persona. Cuenta el dinero de la caja y escríbelo: la aplicación te dice si cuadra, si sobra o si falta."
+  "Si el cliente se arrepiente antes de pagar, pulsa Cancelar venta, y no se registra nada. Y si la aplicación se cierra sin querer a mitad de una venta, al volver a abrirla, la venta en curso sigue ahí."
  ],
  [
   "v14",
-  "Si quieres, escribe una nota, y pulsa Cerrar el día. Revisa el resumen y confirma. El cierre queda guardado con tu nombre y ya no se puede cambiar. Las ventas de ese día quedan selladas, y ya no se pueden anular."
+  "Más abajo ves todos los productos con su existencia y su precio, y las ventas registradas, con la hora y el número de ticket. Si te equivocaste en una venta ya cobrada, pulsa Anular: los productos vuelven a la existencia, y queda anotado quién la anuló."
  ],
  [
   "v15",
-  "Si un día se te olvidó cerrar, la aplicación te avisa aquí arriba, y en el número rojo de la pestaña Cierre. Pulsa ese día y ciérralo igual. Con el botón Imprimir puedes sacar el cierre en papel, o guardarlo como PDF para entregarlo."
+  "Si tienes que sacar dinero de la caja, por ejemplo para pagar el hielo, ve a Cierre, y en Caja chica elige Sacar dinero de la caja. Escribe el monto y el motivo, y confirma. Queda anotado con tu nombre. Si te equivocas, pulsa Anular antes del cierre."
  ],
  [
   "v16",
-  "Y eso es todo. Recuerda: cada venta se cobra en Salida, con el lector, con el código o buscando por nombre, y al final del día se hace el Cierre. La aplicación funciona aunque se vaya el internet, y envía todo cuando vuelve la conexión. Cuando termines tu turno en un equipo que no es tuyo, pulsa Salir. ¡Éxito con las ventas!"
+  "Al terminar el día, en Cierre ves lo que entró en ventas, cuántas ventas hubo y cuántas unidades salieron. La caja chica suma el fondo y las ventas, y resta lo que se sacó: eso es lo que debe haber en la caja. Cuenta el dinero y escríbelo: la aplicación te dice si cuadra, si sobra o si falta."
+ ],
+ [
+  "v17",
+  "Si quieres, escribe una nota, y pulsa Cerrar el día. Revisa el resumen y confirma. El cierre queda guardado con tu nombre y ya no se puede cambiar. Las ventas y los movimientos de caja de ese día quedan sellados, y ya no se pueden anular."
+ ],
+ [
+  "v18",
+  "Si un día se te olvidó cerrar, la aplicación te avisa aquí arriba, y en el número rojo de la pestaña Cierre. Pulsa ese día y ciérralo igual. Con el botón Imprimir puedes sacar el cierre en papel, o guardarlo como PDF para entregarlo."
+ ],
+ [
+  "v19",
+  "Y eso es todo. Recuerda: al empezar el día se anota la caja chica, cada venta se cobra en Salida, con el lector, con el código o buscando por nombre, y al final del día se hace el Cierre. La aplicación funciona aunque se vaya el internet, y envía todo cuando vuelve la conexión. Cuando termines tu turno en un equipo que no es tuyo, pulsa Salir. ¡Éxito con las ventas!"
  ]
 ]
