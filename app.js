@@ -10,6 +10,17 @@ import {
   initializeFirestore, connectFirestoreEmulator, persistentLocalCache, persistentMultipleTabManager,
   doc, collection, getDoc, onSnapshot, writeBatch, runTransaction, serverTimestamp, increment, query, orderBy, limit
 } from './vendor/firebase-firestore.js';
+
+/* La página (index.html) y este código deben ser de la misma publicación. Si no lo son
+   (una copia vieja guardada en el teléfono), se borra la copia y se recarga, una sola vez. */
+const APP_VER = 'dev';
+{
+  const pv = (document.querySelector('meta[name="app-version"]') || {}).content;
+  if (pv !== APP_VER) {
+    let tried = false; try { tried = sessionStorage.getItem('inventario-fix') === APP_VER; sessionStorage.setItem('inventario-fix', APP_VER); } catch (e) {}
+    if (!tried && window.__appFix) { window.__appFix(); throw new Error('Versión mezclada: recargando'); }
+  }
+}
 import { firebaseConfig } from './firebase-config.js';
 import { barcodeSVG } from './barcode.js';
 

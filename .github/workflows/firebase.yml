@@ -27,7 +27,9 @@ jobs:
         run: |
           # cada publicación lleva su propia versión: los teléfonos bajan la app nueva completa
           sed -i "s/^const CACHE = '[^']*';/const CACHE = 'inventario-${GITHUB_SHA::10}';/" sw.js
-          grep -n "^const CACHE" sw.js
+          sed -i "s/^const APP_VER = '[^']*';/const APP_VER = '${GITHUB_SHA::10}';/" app.js
+          sed -i "s/<meta name=\"app-version\" content=\"[^\"]*\">/<meta name=\"app-version\" content=\"${GITHUB_SHA::10}\">/" index.html
+          grep -n "^const CACHE" sw.js; grep -n "^const APP_VER" app.js; grep -n "app-version" index.html
           printf '%s' "$SA" > "$RUNNER_TEMP/sa.json"
           export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/sa.json"
           npx -y firebase-tools@14 deploy --only hosting --project inventario-ganancias --non-interactive
