@@ -842,6 +842,11 @@ $('labFill').onclick = () => {
   renderLabList();
 };
 $('bLab').onclick = () => { const o = $('pLab').hidden; $('pLab').hidden = !o; $('bLab').setAttribute('aria-expanded', String(o)); if (o) renderLabList(); };
+$('bLab2').onclick = () => {
+  location.hash = 'entrada';
+  $('pLab').hidden = false; $('bLab').setAttribute('aria-expanded', 'true'); renderLabList();
+  setTimeout(() => $('pLab').scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
+};
 $('labX').onclick = () => { $('pLab').hidden = true; $('bLab').setAttribute('aria-expanded', 'false'); };
 let labBusy = false;
 $('labList').addEventListener('change', e => {
@@ -1291,9 +1296,7 @@ let installEvt = null;
 addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; $('bInstall').hidden = false; });
 $('bInstall').onclick = async () => { if (!installEvt) return; installEvt.prompt(); await installEvt.userChoice.catch(() => {}); installEvt = null; $('bInstall').hidden = true; };
 addEventListener('appinstalled', () => { $('bInstall').hidden = true; });
-if ('serviceWorker' in navigator && location.protocol !== 'file:' && !location.search.includes('nosw')) {
-  addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
-}
+// El service worker se registra en index.html (así funciona aunque este código falle)
 
 /* En el teléfono las tablas se muestran como fichas: cada dato lleva el nombre de su columna */
 function labelTables() {

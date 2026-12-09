@@ -274,3 +274,4 @@ body.printlabels #labels .lab .bc rect{fill-opacity:1}
 .carttab .qty input{width:5em}
 @media(max-width:600px){.carttab .qty input{width:4.5em}.qslist .qm{display:none}}
 @media(max-width:600px){#carrito .qsrow .qsfind{grid-column:1/-1}}
+.labhint{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:14px 0 0}

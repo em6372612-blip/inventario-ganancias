@@ -1,10 +1,18 @@
 /* Service worker: guarda la app para que funcione sin internet.
-   Cambia CACHE cada vez que publiques una versión nueva. */
-const CACHE = 'inventario-v3.7.0';
-const FILES = ['./', 'index.html', 'styles.css', 'app.js', 'barcode.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png', 'firebase-config.js', 'vendor/firebase-app.js', 'vendor/firebase-auth.js', 'vendor/firebase-firestore.js'];
+   Todos los archivos de una versión se guardan juntos y se sirven juntos: nunca se mezcla
+   la página de una versión con el código de otra. Al publicar, el flujo de GitHub cambia
+   CACHE solo; la app nueva se instala por detrás y la página se recarga con ella. */
+const CACHE = 'inventario-v3.8.0';
+const FILES = ['index.html', 'styles.css', 'app.js', 'barcode.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png', 'firebase-config.js', 'vendor/firebase-app.js', 'vendor/firebase-auth.js', 'vendor/firebase-firestore.js'];
+const SCOPE = new URL(self.registration.scope);
+const key = path => new URL(path, SCOPE).href;
+const APP = new Set(FILES.map(key));
 
 self.addEventListener('install', e => {
-  e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting()));
+  // cache: 'reload' para no tomar copias viejas de la caché del navegador
+  e.waitUntil(caches.open(CACHE).then(c => Promise.all(FILES.map(f =>
+    fetch(new Request(key(f), { cache: 'reload' })).then(res => { if (!res.ok) throw new Error(f + ' ' + res.status); return c.put(key(f), res); })
+  ))).then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', e => {
   e.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim()));
@@ -18,12 +26,21 @@ self.addEventListener('fetch', e => {
     e.respondWith(caches.open(CACHE).then(c => c.match(req).then(hit => hit || fetch(req).then(res => { c.put(req, res.clone()); return res; }))).catch(() => caches.match(req)));
     return;
   }
-  if (url.origin !== location.origin) return;
-  // Archivos de la app: primero la red (para recibir mejoras), si no hay internet, la copia guardada
-  e.respondWith(
-    fetch(req).then(res => {
-      if (res.ok) { const copy = res.clone(); caches.open(CACHE).then(c => c.put(req, copy)); }
-      return res;
-    }).catch(() => caches.match(req, { ignoreSearch: true }).then(hit => hit || caches.match('index.html')))
-  );
+  if (url.origin !== location.origin || url.pathname.startsWith('/__/')) return;
+  // La página: siempre la de esta versión
+  if (req.mode === 'navigate') {
+    e.respondWith(caches.open(CACHE).then(c => c.match(key('index.html'))).then(hit => hit || fetch(req)));
+    return;
+  }
+  // Archivos de la app: los de esta versión (todos juntos)
+  url.search = '';
+  if (APP.has(url.href)) {
+    e.respondWith(caches.open(CACHE).then(c => c.match(url.href)).then(hit => hit || fetch(req)));
+    return;
+  }
+  // Lo demás: primero la red, si no hay internet, la copia guardada
+  e.respondWith(fetch(req).then(res => {
+    if (res.ok) { const copy = res.clone(); caches.open(CACHE).then(c => c.put(req, copy)); }
+    return res;
+  }).catch(() => caches.match(req)));
 });

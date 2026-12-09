@@ -25,6 +25,9 @@ jobs:
       - name: Publicar la app (Hosting)
         if: steps.k.outputs.ok == 'si'
         run: |
+          # cada publicación lleva su propia versión: los teléfonos bajan la app nueva completa
+          sed -i "s/^const CACHE = '[^']*';/const CACHE = 'inventario-${GITHUB_SHA::10}';/" sw.js
+          grep -n "^const CACHE" sw.js
           printf '%s' "$SA" > "$RUNNER_TEMP/sa.json"
           export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/sa.json"
           npx -y firebase-tools@14 deploy --only hosting --project inventario-ganancias --non-interactive

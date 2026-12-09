@@ -7,6 +7,40 @@
 <meta name="description" content="Control de inventario en tiempo real con cuentas de usuario: entrada de artículos, precio de venta según el porcentaje de ganancia, ventas, historial de quién hizo cada cambio e informe de ganancias.">
 <meta name="theme-color" content="#15181b">
 <script>try{document.documentElement.dataset.theme=localStorage.getItem('inventario-tema')||'dark'}catch(e){document.documentElement.dataset.theme='dark'}</script>
+<script>
+/* Va aparte del código de la app: aunque algo falle al arrancar, se instalan las versiones
+   nuevas y aparece un botón para recargar en lugar de quedarse la pantalla trabada. */
+(function () {
+  var sw = 'serviceWorker' in navigator && location.protocol !== 'file:' && location.search.indexOf('nosw') < 0;
+  if (sw) {
+    var had = !!navigator.serviceWorker.controller, done = false;
+    navigator.serviceWorker.addEventListener('controllerchange', function () { if (had && !done) { done = true; location.reload(); } });
+    addEventListener('load', function () { navigator.serviceWorker.register('sw.js').then(function (r) { r.update(); }).catch(function () {}); });
+  }
+  function fix() {
+    var p = [];
+    if (window.caches) p.push(caches.keys().then(function (k) { return Promise.all(k.map(function (x) { return caches.delete(x); })); }));
+    if (sw) p.push(navigator.serviceWorker.getRegistrations().then(function (rs) { return Promise.all(rs.map(function (r) { return r.unregister(); })); }));
+    Promise.all(p).catch(function () {}).then(function () { location.reload(); });
+  }
+  var shown = false;
+  function bar() {
+    if (shown || !document.body) return; shown = true;
+    var d = document.createElement('div');
+    d.setAttribute('role', 'alert');
+    d.style.cssText = 'position:fixed;left:12px;right:12px;bottom:12px;z-index:99;background:#ff7a59;color:#1c0a04;padding:14px 16px;border-radius:12px;font:600 16px/1.4 system-ui,sans-serif;display:flex;gap:12px;align-items:center;justify-content:space-between;box-shadow:0 8px 30px rgba(0,0,0,.4)';
+    d.innerHTML = '<span>La aplicación no cargó bien. Pulsa Recargar para bajar la versión más reciente.</span>';
+    var b = document.createElement('button'); b.textContent = 'Recargar';
+    b.style.cssText = 'flex:none;white-space:nowrap;width:auto;background:#1c0a04;color:#fff;border:0;border-radius:8px;padding:10px 16px;font:700 16px system-ui,sans-serif;min-height:44px;cursor:pointer';
+    b.onclick = fix; d.appendChild(b); document.body.appendChild(d);
+  }
+  addEventListener('error', function (e) {
+    var f = e.filename || '';
+    if (f.indexOf(location.origin) === 0 && !/vendor\//.test(f)) bar();
+  });
+  window.__appFix = fix;
+})();
+</script>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon-192.png" type="image/png">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
@@ -208,6 +242,7 @@
     <div class="acts"><button type="button" id="cartOk">Cobrar y registrar venta</button><button type="button" class="ghost del" id="cartX">Cancelar venta</button></div>
    </div>
   </section>
+  <p class="by nv labhint">¿Te faltan etiquetas? <button type="button" class="sm ghost" id="bLab2">Imprimir etiquetas con código de barras</button></p>
   <div class="tools"><h3>Todos los artículos</h3><label style="margin:0">Buscar<input id="qOut" type="search" placeholder="Nombre o código"></label></div>
   <div id="cards" class="cards"></div>
   <h3 style="margin-top:32px">Ventas registradas</h3>
