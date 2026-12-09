@@ -77,7 +77,7 @@
   <form class="bform" id="fBiz" hidden autocomplete="off">
    <h3>Datos del negocio</h3>
    <div class="row">
-    <label>Nombre del negocio<input id="nNom" maxlength="80" placeholder="Ej. Variedades La Esquina"></label>
+    <label>Nombre del negocio<input id="nNom" maxlength="80" placeholder="Ej. Colmado La Esquina"></label>
     <label>Propietario(s)<input id="nProp" maxlength="160" placeholder="Ej. Ana Pérez y Luis Gómez"></label>
    </div>
    <div class="row">
@@ -138,7 +138,7 @@
   <div class="grid2">
    <form id="fIn" class="panel" autocomplete="off" novalidate>
     <h3 id="fTitle">Nuevo artículo</h3>
-    <label>Artículo<input id="iNom" required maxlength="80" placeholder="Ej. Camiseta algodón talla M"></label>
+    <label>Artículo<input id="iNom" required maxlength="80" placeholder="Ej. Arroz selecto 10 lb"></label>
     <div class="row">
      <label>Cantidad<input id="iCant" type="number" min="1" step="1" required inputmode="numeric"></label>
      <label>Costo por unidad (<span class="cur">$</span>)<input id="iCosto" type="number" min="0" step="0.01" required inputmode="decimal"></label>
@@ -238,7 +238,7 @@
     <h3>Cerrar el día</h3>
     <label>Efectivo contado en caja (<span class="cur">$</span>) — opcional<input id="cCaja" type="number" min="0" step="0.01" inputmode="decimal" placeholder="Lo que hay en caja al cerrar"></label>
     <div class="by" id="cDif"></div>
-    <label>Nota — opcional<input id="cNota" maxlength="200" placeholder="Ej. Se pagó un flete en efectivo"></label>
+    <label>Nota — opcional<input id="cNota" maxlength="200" placeholder="Ej. Se pagó el camión del agua en efectivo"></label>
     <div class="warn" id="cErr" role="alert" hidden></div>
     <div class="acts"><button type="submit" id="cBtn">Cerrar el día</button><button type="button" class="ghost" id="cPrint">Imprimir</button></div>
    </form>
