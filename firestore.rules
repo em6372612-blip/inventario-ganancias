@@ -165,6 +165,34 @@ service cloud.firestore {
       allow update, delete: if false;
     }
 
+    // Caja chica: dinero que se pone en la caja para dar cambio (fondo) o que se saca de ella.
+    // Queda quién lo hizo; se puede anular hasta el cierre del día, que lo sella.
+    match /caja/{id} {
+      allow read: if activo();
+      allow create: if activo()
+        && request.resource.data.keys().hasOnly(['tipo', 'monto', 'motivo', 'fecha', 'anulado', 'cerrado', 'por', 'creado'])
+        && request.resource.data.tipo in ['fondo', 'retiro']
+        && request.resource.data.monto is number && request.resource.data.monto > 0 && request.resource.data.monto <= 100000000
+        && request.resource.data.motivo is string && request.resource.data.motivo.size() <= 120
+        && request.resource.data.fecha is string && request.resource.data.fecha.size() == 10
+        && request.resource.data.anulado == false
+        && request.resource.data.cerrado == false
+        && request.resource.data.por.uid == request.auth.uid
+        && request.resource.data.creado == request.time;
+      allow update: if activo() && resource.data.cerrado == false && (
+        (resource.data.anulado == false
+          && onlyChanged(['anulado', 'anuladoPor', 'anuladoEn'])
+          && request.resource.data.anulado == true
+          && request.resource.data.anuladoPor.uid == request.auth.uid
+          && request.resource.data.anuladoEn == request.time)
+        || (onlyChanged(['cerrado', 'cierreId'])
+          && request.resource.data.cerrado == true
+          && request.resource.data.cierreId is string
+          && existsAfter(/databases/$(database)/documents/cierres/$(request.resource.data.cierreId)))
+      );
+      allow delete: if false;
+    }
+
     match /historial/{id} {
       allow read: if admin();
       allow create: if activo()

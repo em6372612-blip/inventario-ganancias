@@ -272,9 +272,22 @@
 
  <section id="cierre" hidden>
   <h2 id="cTitle">Cierre del día</h2>
-  <p class="lead">Resume las ventas del día según los artículos vendidos: lo que entró<span class="nv">, lo que costó y lo que se ganó</span>. Al cerrar, esas ventas quedan selladas y ya no se pueden anular. Si se vende algo después del cierre, queda para un segundo cierre del mismo día.</p>
+  <p class="lead">Al empezar el día, anota en <b>Caja chica</b> el dinero que hay en la caja para dar cambio; si sacas dinero, anótalo también. Al cerrar ves lo que entró en ventas<span class="nv">, lo que costaron los artículos y lo que se ganó</span>, y cuánto debe haber en la caja. Las ventas y movimientos cerrados quedan sellados. Si se vende algo después del cierre, queda para un segundo cierre del mismo día.</p>
   <div class="note alert" id="cOld" hidden></div>
   <div class="tools" style="margin-top:0"><label style="margin:0">Día<input id="cFecha" type="date"></label><span class="by" id="cInfo"></span></div>
+  <section class="panel caja" id="pCaja" aria-labelledby="cjTitle">
+   <div class="qshead"><h3 id="cjTitle">Caja chica</h3><span class="by">Dinero que se pone en la caja para dar cambio. No es venta ni ganancia.</span></div>
+   <div class="cjsum" id="cjSum"></div>
+   <form id="fCaja" class="cjrow" autocomplete="off" novalidate>
+    <label>Movimiento<select id="cjTipo"><option value="fondo">Poner dinero en la caja (fondo)</option><option value="retiro">Sacar dinero de la caja</option></select></label>
+    <label>Monto (<span class="cur">$</span>)<input id="cjMonto" type="number" min="0" step="0.01" inputmode="decimal" placeholder="Ej. 2000"></label>
+    <label><span id="cjMotL">Nota — opcional</span><input id="cjMotivo" maxlength="120" placeholder="Ej. Fondo para dar cambio"></label>
+    <button type="submit" id="cjBtn">Registrar</button>
+   </form>
+   <div class="warn" id="cjErr" role="alert" hidden></div>
+   <div id="cjList"></div>
+  </section>
+  <h3 style="margin-top:24px">Ventas del día</h3>
   <div class="ckpis" id="cKpis"></div>
   <h3 style="margin-top:24px">Por artículo</h3>
   <div id="cArt"></div>
@@ -282,6 +295,7 @@
    <div><h3>Por persona</h3><div id="cPer"></div></div>
    <form id="fCierre" class="panel" autocomplete="off" novalidate>
     <h3>Cerrar el día</h3>
+    <div class="cjclose" id="cjClose"></div>
     <label>Efectivo contado en caja (<span class="cur">$</span>) — opcional<input id="cCaja" type="number" min="0" step="0.01" inputmode="decimal" placeholder="Lo que hay en caja al cerrar"></label>
     <div class="by" id="cDif"></div>
     <label>Nota — opcional<input id="cNota" maxlength="200" placeholder="Ej. Se pagó el camión del agua en efectivo"></label>
@@ -298,7 +312,7 @@
   <p class="lead">Cada entrada, venta, cambio de precio, borrado o anulación queda anotado con la persona que lo hizo y la hora. Nadie puede editar ni borrar este historial.</p>
   <div class="tools" style="margin-top:0">
    <label style="margin:0">Persona<select id="hPer"><option value="">Todas</option></select></label>
-   <label style="margin:0">Tipo<select id="hTipo"><option value="">Todos</option><option value="entrada">Entradas</option><option value="venta">Ventas</option><option value="edicion">Ediciones</option><option value="precio">Cambios de precio</option><option value="borrado">Borrados</option><option value="anulacion">Anulaciones</option><option value="cierre">Cierres del día</option><option value="negocio">Datos del negocio</option><option value="usuario">Usuarios</option><option value="importacion">Importaciones</option></select></label>
+   <label style="margin:0">Tipo<select id="hTipo"><option value="">Todos</option><option value="entrada">Entradas</option><option value="venta">Ventas</option><option value="edicion">Ediciones</option><option value="precio">Cambios de precio</option><option value="borrado">Borrados</option><option value="anulacion">Anulaciones</option><option value="cierre">Cierres del día</option><option value="caja">Caja chica</option><option value="negocio">Datos del negocio</option><option value="usuario">Usuarios</option><option value="importacion">Importaciones</option></select></label>
    <label style="margin:0">Buscar<input id="hQ" type="search" placeholder="Artículo o detalle"></label>
   </div>
   <div id="hList"></div>

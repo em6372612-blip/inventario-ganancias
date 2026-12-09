@@ -8,7 +8,7 @@ import {
 } from './vendor/firebase-auth.js';
 import {
   initializeFirestore, connectFirestoreEmulator, persistentLocalCache, persistentMultipleTabManager,
-  doc, collection, getDoc, onSnapshot, writeBatch, runTransaction, serverTimestamp, increment, query, orderBy, limit
+  doc, collection, getDoc, onSnapshot, writeBatch, runTransaction, serverTimestamp, increment, query, orderBy, limit, where
 } from './vendor/firebase-firestore.js';
 
 /* La página (index.html) y este código deben ser de la misma publicación. Si no lo son
@@ -51,6 +51,7 @@ let hist = [];
 let users = [];
 let ownerUid = null;              // dueño: el primer usuario; solo él nombra o quita administradores
 let cierres = [];
+let cajaMovs = [];                  // movimientos de caja chica sin cerrar
 let editId = null;
 let unsubs = [];
 let registering = null;
@@ -312,6 +313,13 @@ function startApp() {
     meta('hist', s);
     hist = s.docs.map(d => ({ id: d.id, ...d.data(SNAP) }));
     renderHist();
+  }, onErr));
+
+  unsubs.push(onSnapshot(query(collection(db, 'caja'), where('cerrado', '==', false)), opts, s => {
+    meta('caja', s);
+    cajaMovs = s.docs.map(d => ({ id: d.id, ...d.data(SNAP) }))
+      .sort((a, b) => ((a.creado && a.creado.toMillis()) || 0) - ((b.creado && b.creado.toMillis()) || 0));
+    renderCierre();
   }, onErr));
 
   unsubs.push(onSnapshot(query(collection(db, 'cierres'), orderBy('creado', 'desc'), limit(200)), s => {
@@ -1035,41 +1043,103 @@ const artTable = (rows, withStock) => rows.length ? `<div class="scroll"><table 
 }).join('')}</tbody></table></div>` : '<div class="empty">No hay ventas sin cerrar en este día.</div>';
 const perTable = rows => rows.length ? `<div class="scroll"><table class="stack"><thead><tr><th>Persona</th><th class="n">Ventas</th><th class="n">Unidades</th><th class="n">Ingreso</th><th class="n nv">Ganancia</th></tr></thead><tbody>${rows.map(p => `<tr><td>${esc(p.nombre)}</td><td class="n">${p.ventas}</td><td class="n">${p.unidades}</td><td class="n">${m(p.ingreso)}</td><td class="n nv ${p.ganancia < 0 ? 'neg' : 'pos'}">${m(p.ganancia)}</td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">—</div>';
 const longDate = f => { const [y, mo, d] = f.split('-').map(Number); return new Date(y, mo - 1, d).toLocaleDateString('es', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }); };
-let cSum = null;
+let cSum = null, cCaja = null;
+/* ---------- Caja chica ---------- */
+function cajaDe(f, ingresos) {
+  const movs = cajaMovs.filter(x => x.fecha === f && !x.anulado);
+  const fondo = round2(movs.filter(x => x.tipo === 'fondo').reduce((a, x) => a + x.monto, 0));
+  const retiros = round2(movs.filter(x => x.tipo === 'retiro').reduce((a, x) => a + x.monto, 0));
+  return { movs, fondo, retiros, esperado: round2(fondo + ingresos - retiros) };
+}
+const cajaLines = (c, ing) => `<div class="cjline"><span>Fondo de caja chica</span><b>${m(c.fondo)}</b></div><div class="cjline"><span>+ Ventas del día</span><b>${m(ing)}</b></div><div class="cjline"><span>− Sacado de la caja</span><b>${m(c.retiros)}</b></div><div class="cjline tot"><span>= Debe haber en caja</span><b>${m(c.esperado)}</b></div>`;
+const hhmm = t => { const d = t && t.toDate ? t.toDate() : t ? new Date(t) : null; return d && !isNaN(d) ? d.toLocaleTimeString('es', { hour: '2-digit', minute: '2-digit' }) : ''; };
+const movTable = (rows, live) => `<div class="scroll"><table class="stack cjtab"><thead><tr><th>Hora</th><th>Movimiento</th><th class="n">Monto</th><th>Motivo</th><th>Quién</th>${live ? '<th></th>' : ''}</tr></thead><tbody>${rows.map(x => {
+  const an = live && x.anulado;
+  return `<tr class="${an ? 'anul' : ''}"><td>${esc(hhmm(x.creado || x.hora))}</td><td>${x.tipo === 'fondo' ? '<span class="tag cjin">Puso en caja</span>' : '<span class="tag cjout">Sacó de caja</span>'}</td><td class="n"><b>${x.tipo === 'retiro' ? '−' : '+'}${m(x.monto)}</b></td><td>${esc(x.motivo || '—')}</td><td>${esc((x.por && x.por.nombre) || x.nombre || '')}</td>${live ? `<td class="n">${an ? '<small>Anulado por ' + esc(x.anuladoPor && x.anuladoPor.nombre) + '</small>' : `<button type="button" class="sm ghost del" data-cja="${esc(x.id)}">Anular</button>`}</td>` : ''}</tr>`;
+}).join('')}</tbody></table></div>`;
+function renderCaja(f) {
+  $('cjSum').innerHTML = cajaLines(cCaja, cSum.ingresos);
+  const rows = cajaMovs.filter(x => x.fecha === f);
+  $('cjList').innerHTML = rows.length ? movTable(rows, true) : '<div class="empty cjempty">Todavía no se ha puesto ni sacado dinero de la caja este día.</div>';
+  $('cjBtn').textContent = $('cjTipo').value === 'retiro' ? 'Registrar salida de dinero' : 'Registrar dinero en caja';
+}
+function cjMode() {
+  const r = $('cjTipo').value === 'retiro';
+  $('cjMotL').textContent = r ? 'Motivo (obligatorio)' : 'Nota — opcional';
+  $('cjMotivo').placeholder = r ? 'Ej. Pago del hielo' : 'Ej. Fondo para dar cambio';
+  $('cjBtn').textContent = r ? 'Registrar salida de dinero' : 'Registrar dinero en caja';
+  $('pCaja').classList.toggle('out', r);
+}
+$('cjTipo').addEventListener('change', cjMode);
+const cjErr = t => { $('cjErr').textContent = t || ''; $('cjErr').hidden = !t; };
+$('fCaja').addEventListener('submit', async e => {
+  e.preventDefault(); cjErr('');
+  const f = $('cFecha').value || today(), tipo = $('cjTipo').value;
+  const monto = round2(num($('cjMonto').value)), motivo = $('cjMotivo').value.trim().slice(0, 120);
+  if (f > today()) { cjErr('No se puede anotar dinero en un día que todavía no llega.'); return; }
+  if (!(monto > 0)) { cjErr('Escribe el monto.'); $('cjMonto').focus(); return; }
+  if (tipo === 'retiro' && !motivo) { cjErr('Escribe para qué se sacó el dinero.'); $('cjMotivo').focus(); return; }
+  const c = cajaDe(f, cSum ? cSum.ingresos : 0);
+  if (tipo === 'retiro') {
+    const after = round2(c.esperado - monto);
+    if (!(await ask('¿Sacar ' + m(monto) + ' de la caja?', 'Motivo: ' + motivo + '. Quedará anotado que lo sacaste tú, ' + me.nombre + '.' + (after < 0 ? ' Ojo: según lo registrado, en la caja solo debería haber ' + m(c.esperado) + '.' : ' Después debería quedar ' + m(after) + ' en caja.'), 'Sacar dinero'))) return;
+  }
+  const b = writeBatch(db);
+  b.set(doc(collection(db, 'caja')), { tipo, monto, motivo, fecha: f, anulado: false, cerrado: false, por: by(), creado: serverTimestamp() });
+  log(b, 'caja', (tipo === 'fondo' ? 'Puso ' + m(monto) + ' en la caja chica' : 'Sacó ' + m(monto) + ' de la caja chica') + ' (día ' + f + ')' + (motivo ? ': ' + motivo : ''));
+  send(b);
+  $('cjMonto').value = ''; $('cjMotivo').value = '';
+  toast(tipo === 'fondo' ? 'Anotado: ' + m(monto) + ' en caja' : 'Anotado: se sacaron ' + m(monto) + ' de la caja');
+});
+$('cjList').addEventListener('click', async e => {
+  const id = e.target.dataset.cja; if (!id) return;
+  const x = cajaMovs.find(y => y.id === id); if (!x || x.anulado || x.cerrado) return;
+  if (!(await ask('¿Anular este movimiento?', (x.tipo === 'fondo' ? 'Dinero puesto en caja: ' : 'Dinero sacado de caja: ') + m(x.monto) + (x.motivo ? ' (' + x.motivo + ')' : '') + ', anotado por ' + ((x.por && x.por.nombre) || '—') + '. Quedará anotado que lo anulaste.', 'Anular'))) return;
+  const b = writeBatch(db);
+  b.update(doc(db, 'caja', id), { anulado: true, anuladoPor: by(), anuladoEn: serverTimestamp() });
+  log(b, 'caja', 'Anuló un movimiento de caja chica del ' + x.fecha + ': ' + (x.tipo === 'fondo' ? 'puso ' : 'sacó ') + m(x.monto) + (x.motivo ? ' (' + x.motivo + ')' : '') + ', anotado por ' + ((x.por && x.por.nombre) || '—'));
+  send(b);
+});
 function renderCierre() {
   if (!me) return;
   const f = $('cFecha').value || today();
   const open = ventas.filter(v => !v.anulada && !v.cerrada);
   const list = open.filter(v => v.fecha === f);
   cSum = summarize(list);
-  // ventas sin cerrar de días anteriores
+  cCaja = cajaDe(f, cSum.ingresos);
+  renderCaja(f);
+  // ventas o movimientos de caja sin cerrar de días anteriores
   const old = new Map();
   open.filter(v => v.fecha < today()).forEach(v => old.set(v.fecha, (old.get(v.fecha) || 0) + 1));
+  cajaMovs.filter(x => !x.anulado && x.fecha < today()).forEach(x => old.set(x.fecha, old.get(x.fecha) || 0));
   $('cierreN').textContent = old.size; $('cierreN').hidden = !old.size;
   const oldOther = [...old].filter(([d]) => d !== f).sort();
   $('cOld').hidden = !oldOther.length;
-  $('cOld').innerHTML = oldOther.length ? '<span><b>Hay días sin cerrar:</b> ' + oldOther.map(([d, n]) => `<button type="button" class="sm ghost" data-cd="${esc(d)}">${esc(d)} (${n} ${n === 1 ? 'venta' : 'ventas'})</button>`).join(' ') + '</span>' : '';
+  $('cOld').innerHTML = oldOther.length ? '<span><b>Hay días sin cerrar:</b> ' + oldOther.map(([d, n]) => `<button type="button" class="sm ghost" data-cd="${esc(d)}">${esc(d)} (${n ? n + (n === 1 ? ' venta' : ' ventas') : 'caja chica'})</button>`).join(' ') + '</span>' : '';
   const done = cierres.filter(c => c.fecha === f);
   $('cTitle').textContent = 'Cierre del ' + longDate(f);
   $('cInfo').textContent = done.length ? (done.length === 1 ? 'Este día ya tiene 1 cierre; lo que ves abajo son las ventas hechas después.' : 'Este día ya tiene ' + done.length + ' cierres; lo que ves abajo son las ventas hechas después.') : '';
   const k = (l, v, main, cls) => `<div class="ck${main ? ' main' : ''}${cls ? ' ' + cls : ''}"><span>${l}</span><b>${v}</b></div>`;
-  $('cKpis').innerHTML = k('Ingresos del día', m(cSum.ingresos), true) + k('Costo de lo vendido', m(cSum.costo), false, 'nv') + k('Ganancia del día', m(cSum.ganancia), false, 'nv') + k('Ventas', cSum.ventas) + k('Unidades que salieron', cSum.unidades);
+  $('cKpis').innerHTML = k('Ingresos del día', m(cSum.ingresos), true) + k('En artículos (costo de lo vendido)', m(cSum.costo), false, 'nv') + k('Ganancia del día', m(cSum.ganancia), false, 'nv') + k('Ventas', cSum.ventas) + k('Unidades que salieron', cSum.unidades);
   $('cArt').innerHTML = artTable(cSum.articulos, true);
   $('cPer').innerHTML = perTable(cSum.personas);
-  $('cBtn').disabled = !list.length;
-  $('cBtn').textContent = list.length ? 'Cerrar el día (' + list.length + (list.length === 1 ? ' venta)' : ' ventas)') : 'No hay ventas para cerrar';
+  const nMov = cCaja.movs.length;
+  $('cBtn').disabled = !list.length && !nMov;
+  $('cBtn').textContent = list.length ? 'Cerrar el día (' + list.length + (list.length === 1 ? ' venta)' : ' ventas)') : nMov ? 'Cerrar el día (solo caja chica)' : 'No hay ventas para cerrar';
+  $('cjClose').innerHTML = cajaLines(cCaja, cSum.ingresos);
   cajaDif();
   $('cList').innerHTML = cierres.length ? cierres.map(c => {
     const dif = typeof c.diferencia === 'number' ? (Math.abs(c.diferencia) < 0.005 ? 'Caja cuadrada' : (c.diferencia > 0 ? 'Sobraron ' : 'Faltaron ') + m(Math.abs(c.diferencia))) : '';
     return `<details class="cl"><summary><span><b>${esc(c.fecha)}</b>${c.numero > 1 ? ' · cierre ' + c.numero : ''}<small>Cerró ${esc(c.por && c.por.nombre)} · ${esc(fdate(c.creado))}</small></span><span><small>Ingresos</small><b>${m(c.ingresos)}</b></span><span class="nv"><small>Ganancia</small><b class="${c.ganancia < 0 ? 'neg' : 'pos'}">${m(c.ganancia)}</b></span><span><small>${pl(c.ventas, 'venta')} · ${pl(c.unidades, 'unidad', 'unidades')}</small>${dif ? `<small>${esc(dif)}</small>` : ''}</span></summary>
-    <div class="in"><p class="by"><span class="nv">Costo de lo vendido ${m(c.costo)}</span>${typeof c.caja === 'number' ? ' · efectivo contado ' + m(c.caja) : ''}${c.nota ? ' · Nota: ' + esc(c.nota) : ''}</p>${artTable(c.articulos || [], false)}<h3 style="margin-top:16px">Por persona</h3>${perTable(c.personas || [])}</div></details>`;
+    <div class="in"><p class="by"><span class="nv">En artículos (costo) ${m(c.costo)} · </span>${typeof c.esperado === 'number' ? 'Caja chica: fondo ' + m(c.fondo || 0) + ' + ventas ' + m(c.ingresos) + ' − sacado ' + m(c.retiros || 0) + ' = debía haber ' + m(c.esperado) : ''}${typeof c.caja === 'number' ? ' · efectivo contado ' + m(c.caja) : ''}${c.nota ? ' · Nota: ' + esc(c.nota) : ''}</p>${(c.movimientos || []).length ? movTable(c.movimientos, false) : ''}${artTable(c.articulos || [], false)}<h3 style="margin-top:16px">Por persona</h3>${perTable(c.personas || [])}</div></details>`;
   }).join('') : '<div class="empty">Todavía no se ha hecho ningún cierre.</div>';
 }
 function cajaDif() {
   const v = $('cCaja').value;
   if (v === '' || !cSum) { $('cDif').textContent = ''; return; }
-  const d = round2(num(v) - cSum.ingresos);
-  $('cDif').textContent = Math.abs(d) < 0.005 ? 'La caja cuadra con las ventas.' : (d > 0 ? 'Sobran ' : 'Faltan ') + m(Math.abs(d)) + ' respecto a las ventas del día (' + m(cSum.ingresos) + ').';
+  const esp = cCaja ? cCaja.esperado : cSum.ingresos;
+  const d = round2(num(v) - esp);
+  $('cDif').textContent = Math.abs(d) < 0.005 ? 'La caja cuadra: hay lo que debe haber.' : (d > 0 ? 'Sobran ' : 'Faltan ') + m(Math.abs(d)) + ' respecto a lo que debe haber en caja (' + m(esp) + ').';
   $('cDif').style.color = Math.abs(d) < 0.005 ? 'var(--pr)' : 'var(--cr)';
 }
 $('cFecha').addEventListener('input', renderCierre);
@@ -1080,41 +1150,46 @@ $('fCierre').addEventListener('submit', async e => {
   e.preventDefault();
   const f = $('cFecha').value || today();
   const list = ventas.filter(v => !v.anulada && !v.cerrada && v.fecha === f);
-  if (!list.length) return;
+  const cj = cajaDe(f, 0), movAll = cajaMovs.filter(x => x.fecha === f);
+  if (!list.length && !cj.movs.length) return;
   if (f > today()) { $('cErr').textContent = 'No se puede cerrar un día que todavía no llega.'; $('cErr').hidden = false; return; }
   const sum = summarize(list);
+  const esperado = round2(cj.fondo + sum.ingresos - cj.retiros);
   const cajaV = $('cCaja').value;
   const caja = cajaV === '' ? null : round2(num(cajaV));
-  const ok = await ask('¿Cerrar el ' + longDate(f) + '?', pl(sum.ventas, 'venta') + ', ' + pl(sum.unidades, 'unidad', 'unidades') + ', ingresos ' + m(sum.ingresos) + (me.rol === 'admin' ? ', ganancia ' + m(sum.ganancia) : '') + '. Después del cierre estas ventas no se podrán anular.', 'Cerrar el día');
+  const ok = await ask('¿Cerrar el ' + longDate(f) + '?', pl(sum.ventas, 'venta') + ', ' + pl(sum.unidades, 'unidad', 'unidades') + ', ingresos ' + m(sum.ingresos) + (me.rol === 'admin' ? ', ganancia ' + m(sum.ganancia) : '') + '. Caja: fondo ' + m(cj.fondo) + ' + ventas ' + m(sum.ingresos) + ' − sacado ' + m(cj.retiros) + ' = debe haber ' + m(esperado) + '. Después del cierre estas ventas y movimientos de caja no se podrán anular.', 'Cerrar el día');
   if (!ok) return;
   $('cErr').hidden = true;
   const ref = doc(collection(db, 'cierres'));
   const numero = cierres.filter(c => c.fecha === f).length + 1;
   const data = {
     fecha: f, numero, ventas: sum.ventas, unidades: sum.unidades, ingresos: sum.ingresos, costo: sum.costo, ganancia: sum.ganancia,
-    caja, diferencia: caja === null ? null : round2(caja - sum.ingresos), nota: $('cNota').value.trim().slice(0, 200),
+    caja, diferencia: caja === null ? null : round2(caja - esperado), nota: $('cNota').value.trim().slice(0, 200),
+    fondo: cj.fondo, retiros: cj.retiros, esperado,
+    movimientos: cj.movs.map(x => ({ tipo: x.tipo, monto: x.monto, motivo: x.motivo || '', nombre: (x.por && x.por.nombre) || '', hora: x.creado ? x.creado.toDate().toISOString() : '' })),
+    movIds: movAll.map(x => x.id),
     articulos: sum.articulos.map(({ nom, unidades, ingreso, costo, ganancia }) => ({ nom, unidades, ingreso, costo, ganancia })),
     personas: sum.personas, ventaIds: list.map(v => v.id), por: by(), creado: serverTimestamp()
   };
-  const ids = list.map(v => v.id);
+  const ids = [...list.map(v => ['ventas', v.id]), ...movAll.map(x => ['caja', x.id])];
   try {
     for (let i = 0; i < ids.length || i === 0; i += 450) {
       const b = writeBatch(db);
       if (i === 0) {
         b.set(ref, data);
-        log(b, 'cierre', 'Cerró el ' + f + (numero > 1 ? ' (cierre ' + numero + ')' : '') + ': ' + pl(sum.ventas, 'venta') + ', ' + pl(sum.unidades, 'unidad', 'unidades') + ', ingresos ' + m(sum.ingresos) + ', ganancia ' + m(sum.ganancia) + (caja === null ? '' : ', caja ' + m(caja) + ' (' + (data.diferencia === 0 ? 'cuadrada' : (data.diferencia > 0 ? 'sobran ' : 'faltan ') + m(Math.abs(data.diferencia))) + ')'));
+        log(b, 'cierre', 'Cerró el ' + f + (numero > 1 ? ' (cierre ' + numero + ')' : '') + ': ' + pl(sum.ventas, 'venta') + ', ' + pl(sum.unidades, 'unidad', 'unidades') + ', ingresos ' + m(sum.ingresos) + ', ganancia ' + m(sum.ganancia) + ', caja chica: fondo ' + m(cj.fondo) + ', sacado ' + m(cj.retiros) + ', debía haber ' + m(esperado) + (caja === null ? '' : ', caja ' + m(caja) + ' (' + (data.diferencia === 0 ? 'cuadrada' : (data.diferencia > 0 ? 'sobran ' : 'faltan ') + m(Math.abs(data.diferencia))) + ')'));
       }
-      ids.slice(i, i + 450).forEach(id => b.update(doc(db, 'ventas', id), { cerrada: true, cierreId: ref.id }));
+      ids.slice(i, i + 450).forEach(([col, id]) => b.update(doc(db, col, id), col === 'ventas' ? { cerrada: true, cierreId: ref.id } : { cerrado: true, cierreId: ref.id }));
       if (ids.length <= 450) { send(b); break; }
       await b.commit();
     }
     $('cCaja').value = ''; $('cNota').value = '';
-    toast('Día cerrado: ' + m(sum.ingresos) + ' en ventas, ' + m(sum.ganancia) + ' de ganancia');
+    toast('Día cerrado: ' + m(sum.ingresos) + ' en ventas' + (me.rol === 'admin' ? ', ' + m(sum.ganancia) + ' de ganancia' : '') + ' · debía haber ' + m(esperado) + ' en caja');
   } catch (err) { toast(errText(err), true); }
 });
 
 /* ---------- Historial ---------- */
-const kinds = { entrada: 'Entrada', venta: 'Venta', edicion: 'Edición', precio: 'Precio', borrado: 'Borrado', anulacion: 'Anulación', cierre: 'Cierre', negocio: 'Negocio', usuario: 'Usuario', importacion: 'Importación', cuenta: 'Cuenta' };
+const kinds = { entrada: 'Entrada', venta: 'Venta', edicion: 'Edición', precio: 'Precio', borrado: 'Borrado', anulacion: 'Anulación', cierre: 'Cierre', caja: 'Caja chica', negocio: 'Negocio', usuario: 'Usuario', importacion: 'Importación', cuenta: 'Cuenta' };
 function renderHistPeople() {
   const sel = $('hPer'), v = sel.value;
   const people = new Map(users.map(u => [u.uid, u.nombre]));

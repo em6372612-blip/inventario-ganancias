@@ -323,3 +323,25 @@ dialog.cambio dt{color:var(--mut)}dialog.cambio dd{margin:0;text-align:right;fon
 dialog.cambio .acts{justify-content:center}
 dialog.cambio #cbOk{min-width:60%}
 @media(max-width:600px){.cartpay{grid-template-columns:1fr}.cartpay .change{min-height:0}}
+
+/* Caja chica */
+.caja{margin:16px 0 8px;border-color:var(--pr)}
+.caja.out{border-color:var(--cr)}
+.cjsum,.cjclose{display:grid;gap:2px;max-width:420px;margin:0 0 14px}
+.cjline{display:flex;justify-content:space-between;gap:16px;padding:3px 0}
+.cjline span{color:var(--mut)}
+.cjline.tot{border-top:1px solid var(--line);margin-top:4px;padding-top:8px}
+.cjline.tot span{color:var(--ink);font-weight:600}
+.cjline.tot b{color:var(--pr);font-size:clamp(20px,4.5vw,26px)}
+.cjrow{display:grid;grid-template-columns:minmax(14em,1.3fr) minmax(8em,.8fr) minmax(12em,1.4fr) auto;gap:14px;align-items:end}
+.cjrow label{margin:0}
+.cjrow button{min-height:44px}
+.caja.out #cjBtn{background:var(--cr);border-color:var(--cr);color:var(--oncr)}
+.cjtab{margin-top:14px}
+.cjtab tr.anul td{opacity:.55;text-decoration:line-through}
+.cjtab tr.anul td:last-child{text-decoration:none}
+.tag.cjin{background:var(--prs);color:var(--pr)}
+.tag.cjout{background:var(--crs);color:var(--cr)}
+.cjempty{margin-top:14px}
+.cjclose{margin-bottom:12px}
+@media(max-width:700px){.cjrow{grid-template-columns:1fr 1fr}.cjrow label:first-child,.cjrow label:nth-child(3),.cjrow button{grid-column:1/-1}}
