@@ -186,6 +186,11 @@
      <label>Ganancia esperada (%)<input id="iMargen" type="number" min="0" step="0.5" required inputmode="decimal" placeholder="Ej. 30"></label>
      <p class="by codnote">Al guardar, el artículo recibe un <b>código</b> (001, 002, 003…) para buscarlo rápido en Salida.</p>
     </div>
+    <div class="row barrow">
+     <label>Código de barras del producto (opcional)<input id="iBar" maxlength="40" autocomplete="off" inputmode="numeric" placeholder="Ej. 7460123456789"></label>
+     <button type="button" class="ghost camb" id="iBarCam" title="Leer el código con la cámara"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2"/><path d="M7 8v8M10 8v8M13 8v8M16 8v8"/></svg><span>Leer con la cámara</span></button>
+     <p class="by codnote">El que ya trae el paquete de fábrica. Si lo guardas, en Salida se vende pasando ese mismo código, sin imprimir etiqueta.</p>
+    </div>
     <div class="warn" id="inErr" role="alert" hidden></div>
     <div class="acts"><button type="submit" id="bSave">Agregar al inventario</button><button type="button" class="ghost" id="bCancel" hidden>Cancelar edición</button></div>
    </form>
@@ -224,12 +229,13 @@
   <h2>Salida y precio de venta</h2>
   <p class="lead">Pasa el artículo por el lector o escribe su código. Si no tiene etiqueta, búscalo por su nombre (por ejemplo «plátano»). Para varias unidades, pon primero la cantidad. Si te equivocas, usa − o «Quitar».<span class="nv"> Abajo puedes ajustar el porcentaje de ganancia de cada artículo; el precio sale del costo real por unidad (compra + transporte).</span></p>
   <section class="panel qs" id="carrito" aria-label="Venta en curso">
-   <div class="qshead"><h3>Venta en curso</h3><span class="by" id="scanHint">Pasa el código por el lector, escribe el código o busca el artículo por su nombre</span></div>
+   <div class="qshead"><h3>Venta en curso</h3><span class="by" id="scanHint">Pasa el código por el lector o la cámara, escribe el código o busca el artículo por su nombre</span></div>
    <form id="fAdd" class="qsrow" autocomplete="off" novalidate>
     <div class="qsfind"><label for="qsCod">Código o nombre del artículo</label><input id="qsCod" type="search" placeholder="Ej. 001 o plátano" enterkeyhint="go" autofocus role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="qsList">
      <ul id="qsList" class="qslist" role="listbox" hidden></ul></div>
     <label>Cantidad<input id="qsCant" type="number" min="1" step="1" value="1" inputmode="numeric"></label>
     <button type="submit" id="qsAdd" class="ghost">Agregar</button>
+    <button type="button" id="qsCam" class="camb" title="Leer el código con la cámara"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2"/><path d="M7 8v8M10 8v8M13 8v8M16 8v8"/></svg><span>Escanear con la cámara</span></button>
    </form>
    <div class="qsinfo" id="qsInfo" role="status"></div>
    <div class="warn" id="qsErr" role="alert" hidden></div>

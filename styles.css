@@ -275,3 +275,32 @@ body.printlabels #labels .lab .bc rect{fill-opacity:1}
 @media(max-width:600px){.carttab .qty input{width:4.5em}.qslist .qm{display:none}}
 @media(max-width:600px){#carrito .qsrow .qsfind{grid-column:1/-1}}
 .labhint{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:14px 0 0}
+
+/* Leer códigos con la cámara */
+#carrito .qsrow{grid-template-columns:minmax(9em,2fr) minmax(7em,1fr) auto auto}
+.camb{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;white-space:nowrap}
+.barrow{align-items:end}
+.barrow .camb{margin-bottom:12px}
+body.camopen{overflow:hidden}
+.camscan{position:fixed;inset:0;z-index:60;background:#000;color:#fff;display:flex;flex-direction:column}
+.camhead{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 16px;padding-top:max(12px,env(safe-area-inset-top));background:#111}
+.camhead b{font-size:18px}
+.camhead .camx{min-height:44px;padding:0 22px}
+.camview{position:relative;flex:1;min-height:0;overflow:hidden;display:flex;align-items:center;justify-content:center}
+.camview video{width:100%;height:100%;object-fit:cover}
+.camframe{position:absolute;left:7%;right:7%;top:50%;transform:translateY(-50%);height:min(50%,42vw);border:3px solid rgba(255,255,255,.9);border-radius:14px;box-shadow:0 0 0 100vmax rgba(0,0,0,.45);pointer-events:none}
+.camframe i{position:absolute;left:6%;right:6%;top:50%;height:2px;background:#ff5a4a;box-shadow:0 0 8px #ff5a4a;animation:camline 1.6s ease-in-out infinite alternate}
+@keyframes camline{from{transform:translateY(-1600%)}to{transform:translateY(1600%)}}
+.camframe.ok{border-color:#2ed3a0;animation:camok .5s}
+.camframe.bad{border-color:#ff7a59;animation:camok .5s}
+@keyframes camok{0%{transform:translateY(-50%) scale(1.04)}100%{transform:translateY(-50%) scale(1)}}
+.cammsg{padding:14px 16px;font-size:17px;line-height:1.45;background:#111;min-height:3.4em}
+.cammsg.ok{color:#2ed3a0}.cammsg.bad{color:#ff9a80}
+.camacts{display:flex;gap:10px;padding:0 16px 16px;padding-bottom:max(16px,env(safe-area-inset-bottom));background:#111}
+.camacts:has(.camtorch[hidden]){padding:0}
+.camtorch{color:#fff;border-color:#555}.camtorch.on{background:#fff;color:#000}
+@media (prefers-reduced-motion:reduce){.camframe i{animation:none}}
+@media(max-width:600px){#carrito .qsrow .camb{grid-column:1/-1}.barrow .camb{width:100%}}
+.row.barrow{grid-template-columns:1fr auto}
+.row.barrow .camb{width:auto;padding:0 16px}
+.row.barrow .codnote{grid-column:1/-1;margin:-4px 0 12px}

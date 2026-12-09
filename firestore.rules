@@ -100,6 +100,7 @@ service cloud.firestore {
         && d.margen is number && d.margen >= 0
         && d.vendidos is int && d.vendidos >= 0 && d.vendidos <= d.cant
         && d.fecha is string
+        && d.get('barras', '') is string && d.get('barras', '').size() <= 40
         && d.borrado is bool
         && firma(d);
     }

@@ -23,6 +23,7 @@ const APP_VER = 'dev';
 }
 import { firebaseConfig } from './firebase-config.js';
 import { barcodeSVG } from './barcode.js';
+import { openScanner } from './scanner.js';
 
 const $ = id => document.getElementById(id);
 const nf = new Intl.NumberFormat(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -379,6 +380,7 @@ const fv = () => ({
   costo: round2(num($('iCosto').value)),
   tr: round2(num($('iTr').value)),
   margen: round2(num($('iMargen').value)),
+  barras: $('iBar').value.trim().slice(0, 40),
   fecha: $('iFecha').value || today()
 });
 function live() {
@@ -408,6 +410,8 @@ $('fIn').addEventListener('submit', e => {
   if (v.cant < 1) { inErr('La cantidad debe ser 1 o más.'); $('iCant').focus(); return; }
   if ($('iCosto').value === '') { inErr('Escribe el costo por unidad.'); $('iCosto').focus(); return; }
   if ($('iMargen').value === '') { inErr('Escribe el porcentaje de ganancia que esperas de este artículo.'); $('iMargen').focus(); return; }
+  const dupB = v.barras && items.find(x => x.barras === v.barras && x.id !== editId);
+  if (dupB) { inErr('Ese código de barras ya es de «' + dupB.nom + '» (' + fc(dupB) + ').'); $('iBar').focus(); return; }
   const b = writeBatch(db);
   if (editId) {
     const it = allItems.get(editId);
@@ -418,6 +422,7 @@ $('fIn').addEventListener('submit', e => {
     if (v.cant !== it.cant) ch.push('cantidad ' + it.cant + ' → ' + v.cant);
     if (v.costo !== it.costo) ch.push('costo ' + m(it.costo) + ' → ' + m(v.costo));
     if (v.tr !== it.tr) ch.push('transporte ' + m(it.tr) + ' → ' + m(v.tr));
+    if (v.barras !== (it.barras || '')) ch.push('código de barras ' + (it.barras || '(ninguno)') + ' → ' + (v.barras || '(ninguno)'));
     if (v.fecha !== it.fecha) ch.push('fecha ' + it.fecha + ' → ' + v.fecha);
     if (v.margen !== it.margen) ch.push('ganancia ' + nf.format(it.margen) + '% → ' + nf.format(v.margen) + '%');
     if (!ch.length) { resetForm(); return; }
@@ -454,7 +459,7 @@ $('tIn').addEventListener('click', async e => {
   if (ed) {
     const it = allItems.get(ed); if (!it) return;
     editId = ed; inErr('');
-    $('iNom').value = it.nom; $('iCant').value = it.cant; $('iCosto').value = it.costo; $('iTr').value = it.tr; $('iFecha').value = it.fecha; $('iMargen').value = it.margen;
+    $('iNom').value = it.nom; $('iCant').value = it.cant; $('iCosto').value = it.costo; $('iTr').value = it.tr; $('iFecha').value = it.fecha; $('iMargen').value = it.margen; $('iBar').value = it.barras || '';
     $('fTitle').textContent = 'Editando: ' + (it.cod ? fc(it) + ' · ' : '') + it.nom;
     $('bSave').textContent = 'Guardar cambios';
     $('bCancel').hidden = false;
@@ -590,7 +595,11 @@ try { cart = JSON.parse(localStorage.getItem(CART_KEY) || '[]').filter(l => l &&
 const saveCart = () => { try { localStorage.setItem(CART_KEY, JSON.stringify(cart)); } catch (e) {} };
 const qsErr = t => { $('qsErr').textContent = t || ''; $('qsErr').hidden = !t; };
 const qsInfo = (h, cls) => { $('qsInfo').innerHTML = h || ''; $('qsInfo').className = 'qsinfo' + (cls ? ' ' + cls : ''); };
-const findCod = raw => { const d = String(raw).replace(/\D/g, ''); return d ? items.find(it => it.cod === +d) || null : null; };
+const findBar = raw => { const r = String(raw || '').trim(); return r ? items.find(it => it.barras && it.barras === r) || null : null; };
+const findCod = raw => {
+  const b = findBar(raw); if (b) return b;
+  const d = String(raw).replace(/\D/g, ''); return d && d.length <= 6 ? items.find(it => it.cod === +d) || null : null;
+};
 /* Búsqueda por nombre (sin importar tildes ni mayúsculas): «platano» encuentra «Plátanos verdes» */
 const norm = t => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 const isCode = raw => /^\s*\d+\s*$/.test(raw);
@@ -602,6 +611,8 @@ function findNom(raw) {
 function addToCart(raw, q) {
   raw = String(raw || '').trim(); qsErr('');
   if (!raw) return false;
+  const byBar = findBar(raw);
+  if (byBar) return addItem(byBar, q);
   if (!isCode(raw)) {
     const l = findNom(raw);
     if (l.length === 1) return addItem(l[0], q);
@@ -853,6 +864,27 @@ $('labFill').onclick = () => {
   renderLabList();
 };
 $('bLab').onclick = () => { const o = $('pLab').hidden; $('pLab').hidden = !o; $('bLab').setAttribute('aria-expanded', String(o)); if (o) renderLabList(); };
+/* Leer con la cámara: en Salida cada código se agrega a la venta y la cámara sigue abierta */
+const htmlText = h => { const d = document.createElement('div'); d.innerHTML = h; return d.textContent; };
+$('qsCam').onclick = () => openScanner({
+  title: 'Escanear productos', continuous: true,
+  hint: 'Apunta al código de barras. Cada producto que leas se agrega a la venta. Pulsa «Listo» al terminar.',
+  onCode: code => {
+    qsSel = null;
+    const ok = addToCart(code, qsQ());
+    if (ok) $('qsCant').value = 1;
+    return { ok, msg: htmlText($('qsInfo').innerHTML) + ($('qsErr').hidden ? '' : ' ' + $('qsErr').textContent) };
+  }
+});
+$('iBarCam').onclick = () => openScanner({
+  title: 'Código de barras del producto',
+  hint: 'Apunta al código de barras que trae el paquete.',
+  onCode: code => {
+    const other = items.find(x => x.barras === code && x.id !== editId);
+    if (other) return { ok: false, msg: 'Ese código ya es de «' + other.nom + '» (' + fc(other) + ').' };
+    $('iBar').value = code; return { ok: true, msg: 'Leído: ' + code };
+  }
+});
 $('bLab2').onclick = () => {
   location.hash = 'entrada';
   $('pLab').hidden = false; $('bLab').setAttribute('aria-expanded', 'true'); renderLabList();
